@@ -1,4 +1,5 @@
 name: Publish Plugins
+# Rebuild trigger: README branding update
 
 on:
   push:
