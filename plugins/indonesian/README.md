@@ -10,6 +10,6 @@ This directory contains independent LNReader source plugins.
 | Kaori Translation | https://kaoritranslation.blogspot.com/ |
 | Kaito Novel (Zero Kaito) | https://zerokaito.blogspot.com/ |
 
-Each source has its own plugin ID and implementation. Blogger-based sources use their Blogger feeds to build the catalogue and chapter list; Archives Novel uses its novel API and chapter reader.
+Each source has its own plugin ID and implementation. Blogger-based sources use Blogger feeds to build their catalogues and chapter lists. Archives Novel uses its novel API and chapter reader.
 
-Rui D's site separates online-reading entries from PDF and illustration posts. PDF-only entries are not treated as readable chapters.
+Rui D publishes both online-reading entries and PDF/illustration posts; the plugin should be tested against representative online titles before being considered fully verified.
