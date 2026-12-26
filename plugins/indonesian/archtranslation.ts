@@ -56,7 +56,7 @@ const PAGE_SIZE = 24;
 // Some source feeds accidentally concatenate the same complete title twice.
 // Remove only an exact two-half repetition; keep ordinary repeated words intact.
 const displayTitle = (value: string): string => {
-  const title = value.replace(/\\s+/g, ' ').trim();
+  const title = value.replace(/\s+/g, ' ').trim();
   const words = title.split(' ');
   if (words.length >= 4 && words.length % 2 === 0) {
     const midpoint = words.length / 2;
@@ -72,7 +72,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   name = 'Archives Novel';
   icon = 'archtranslation.png';
   site = `${SITE}/`;
-  version = '1.0.8';
+  version = '1.0.9';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
@@ -145,9 +145,33 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
 
   private getCatalog(): Promise<ApiNovel[]> {
     if (!this.catalogCache) {
-      this.catalogCache = this.fetchJson<ApiNovel[]>(
-        `${API}/novels?per_page=1000`,
-      ).catch(error => {
+      this.catalogCache = (async () => {
+        const all: ApiNovel[] = [];
+        const seen = new Set<string>();
+        const pageSize = 100;
+
+        // WordPress REST collections are paginated. A single oversized
+        // per_page request can be capped by the server, silently hiding titles.
+        for (let page = 1; ; page++) {
+          const batch = await this.fetchJson<ApiNovel[]>(
+            `${API}/novels?per_page=${pageSize}&page=${page}`,
+          );
+          if (!Array.isArray(batch) || !batch.length) break;
+
+          let added = 0;
+          for (const novel of batch) {
+            const key = novel.slug || novel.id;
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            all.push(novel);
+            added++;
+          }
+
+          // Also protects against APIs that ignore the page parameter.
+          if (batch.length < pageSize || added === 0) break;
+        }
+        return all;
+      })().catch(error => {
         this.catalogCache = undefined;
         throw error;
       });
@@ -248,7 +272,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
 
     return {
       path: `novel/${novel.slug}`,
-      name: novel.title,
+      name: displayTitle(novel.title),
       cover: this.coverUrl(novel),
       author: novel.author || undefined,
       artist: novel.artist || undefined,

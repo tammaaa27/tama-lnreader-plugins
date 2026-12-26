@@ -57,6 +57,15 @@ const CHAPTER_TITLE =
 const STATUS_LABEL =
   /^(tamat|completed|complete|ongoing|berjalan|hiatus|dropped|drop|english|indonesia|oneshot|ln|wn)$/i;
 
+const GENERIC_LABELS = new Set([
+  'novel', 'light novel', 'web novel', 'ln', 'wn', 'manga', 'manhwa',
+  'action', 'adventure', 'comedy', 'drama', 'fantasy', 'horror', 'romance',
+  'sci-fi', 'science fiction', 'slice of life', 'supernatural', 'mystery',
+  'psychological', 'school life', 'seinen', 'shoujo', 'shounen', 'josei',
+  'martial arts', 'historical', 'mecha', 'tragedy', 'gender bender',
+  'isekai', 'reincarnation', 'cultivation', 'xianxia', 'xuanhuan',
+]);
+
 // Metadata headings used by the index posts, written either inline
 // ("Author(s):Sansan Sun") or with the value on the next paragraph.
 // The colon is optional: some posts write a bare "Author(s)" heading.
@@ -147,7 +156,29 @@ const entryLabel = (entry: FeedEntry): string => {
   const terms = (entry.category || [])
     .map(category => normalizeLabel(category.term))
     .filter(Boolean);
-  return terms.find(term => !isStatusLabel(term)) || terms[0] || '';
+  const candidates = terms.filter(
+    term =>
+      !isStatusLabel(term) &&
+      !GENERIC_LABELS.has(term.toLowerCase().replace(/\s+/g, ' ').trim()),
+  );
+  const postTitle = collapse(entry.title.$t).toLowerCase();
+  // Prefer the label that corresponds to the index post's own title when
+  // genre/category labels happen to appear before the series label.
+  const titleMatch = candidates.find(term => {
+    const key = term.toLowerCase();
+    return postTitle.includes(key) || key.includes(postTitle);
+  });
+  return titleMatch || candidates[0] || terms.find(term => !isStatusLabel(term)) || terms[0] || '';
+};
+
+const catalogueEntryLabel = (entry: FeedEntry): string => {
+  const title = collapse(entry.title.$t);
+  if (CHAPTER_TITLE.test(title)) return '';
+  const content = entry.content?.$t || '';
+  // Index posts carry a synopsis. If an older feed omits content, retain the
+  // non-chapter fallback rather than dropping an otherwise valid series.
+  if (content && !/sinopsis/i.test(content)) return '';
+  return entryLabel(entry);
 };
 
 const entryLabels = (entry: FeedEntry): string[] =>
@@ -337,7 +368,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'ruidrive.png';
   site = SITE;
-  version = '1.0.1';
+  version = '1.0.2';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
@@ -398,7 +429,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
     const items: Plugin.NovelItem[] = [];
     const seen = new Set<string>();
     for (const entry of entries) {
-      const label = entryLabel(entry);
+      const label = catalogueEntryLabel(entry);
       if (!label || seen.has(label)) continue;
       seen.add(label);
       items.push({
@@ -449,7 +480,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
     }
     catalogue.start += entries.length;
     for (const entry of entries) {
-      const label = entryLabel(entry);
+      const label = catalogueEntryLabel(entry);
       if (!label) continue;
       const date = entry.published?.$t || '';
       const cover = hdCover(entry.media$thumbnail?.url);

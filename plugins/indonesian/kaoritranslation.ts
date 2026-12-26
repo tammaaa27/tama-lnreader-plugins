@@ -19,7 +19,14 @@ const FEED_PAGE = 25;
 const FEED_FIELDS = 'entry(title,link,category,published,media$thumbnail)';
 
 // Labels that are not a series title.
-const SKIP_LABELS = new Set(['event', 'events', 'info', 'pengumuman']);
+const SKIP_LABELS = new Set([
+  'event', 'events', 'info', 'pengumuman', 'tamat', 'completed', 'complete',
+  'ongoing', 'berjalan', 'hiatus', 'dropped', 'drop', 'english', 'indonesia',
+  'bahasa indonesia', 'ln', 'wn', 'novel', 'light novel', 'web novel',
+  'action', 'adventure', 'comedy', 'drama', 'fantasy', 'horror', 'romance',
+  'sci-fi', 'science fiction', 'slice of life', 'supernatural', 'mystery',
+  'psychological', 'school life', 'seinen', 'shoujo', 'shounen', 'josei',
+]);
 
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 
@@ -90,7 +97,9 @@ const entryPath = (entry?: FeedEntry) =>
     .split('?')[0];
 
 const entryLabel = (entry?: FeedEntry) =>
-  (entry?.category || [])[0]?.term || '';
+  (entry?.category || [])
+    .map(category => collapse(category.term))
+    .find(term => term && !SKIP_LABELS.has(term.toLowerCase())) || '';
 
 // Every series is a Blogger label and the site has no server-rendered
 // catalogue, so the list is assembled from two cheap feeds: the newest posts
@@ -124,7 +133,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'kaoritranslation.png';
   site = SITE;
-  version = '1.1.4';
+  version = '1.1.5';
 
   // A cold connection to Blogger sometimes dies before the TLS handshake
   // finishes, which shows up as a raw fetch failure; one retry is enough.
@@ -162,6 +171,9 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
 
   private takeEntries(entries: FeedEntry[]): void {
     for (const entry of entries) {
+      // Chapter posts often carry a volume-specific label; only index posts
+      // should introduce a series into the catalogue.
+      if (isChapterTitle(entry.title.$t)) continue;
       const label = entryLabel(entry);
       if (!label) continue;
       let series = catalogue.series.get(label);
@@ -192,16 +204,22 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
         if (!series) return false;
         return !SKIP_LABELS.has(series.label.toLowerCase());
       });
-    const kept = all.filter(
-      series =>
+    const kept = all.filter(series => {
+      const base = series.label.replace(
+        /\s+(?:vol(?:ume)?\.?|jilid|v)\s*\d+(?:\s*[-–]\s*\d+)?$/i,
+        '',
+      ).trim();
+      // Remove only explicit volume variants when the base series exists.
+      // Prefix-only filtering incorrectly hid real sequels and spin-offs.
+      return (
+        base.toLowerCase() === series.label.toLowerCase() ||
         !all.some(
           other =>
             other !== series &&
-            series.label
-              .toLowerCase()
-              .startsWith(`${other.label.toLowerCase()} `),
-        ),
-    );
+            other.label.toLowerCase() === base.toLowerCase(),
+        )
+      );
+    });
     kept.sort((a, b) => b.latest.localeCompare(a.latest));
     // Two labels can clean up to the same title ("[LN] X" and "X").
     const names = new Set<string>();
@@ -279,14 +297,20 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
       covers.set(label, hdCover(entry.media$thumbnail?.url));
       labels.push(label);
     }
-    const kept = labels.filter(
-      label =>
+    const kept = labels.filter(label => {
+      const base = label.replace(
+        /\s+(?:vol(?:ume)?\.?|jilid|v)\s*\d+(?:\s*[-–]\s*\d+)?$/i,
+        '',
+      ).trim();
+      return (
+        base.toLowerCase() === label.toLowerCase() ||
         !labels.some(
           other =>
             other !== label &&
-            label.toLowerCase().startsWith(`${other.toLowerCase()} `),
-        ),
-    );
+            other.toLowerCase() === base.toLowerCase(),
+        )
+      );
+    });
     return kept.map(label => ({
       name: displayTitle(stripIndexSuffix(label) || label),
       path: `/search/label/${encodeURIComponent(label)}`,
