@@ -1,4 +1,4 @@
-# LNReader Plugins
+# tama-lnreader-plugins
 
 <p>
 <img alt="Total number of available plugins" src="https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/total.svg">
@@ -6,7 +6,7 @@
 <img alt="Open bug reports" src="https://img.shields.io/github/issues/lnreader/lnreader-plugins/bug?color=red&label=bugs">
 </p>
 
-Community-driven plugin repository for [LNReader](https://github.com/LNReader/lnreader). This repository hosts plugins and manages related issues and requests.
+Community-driven plugin repository for the LNReader app, maintained under the **tama-lnreader-plugins** name. This repository hosts plugins and manages related issues and requests.
 
 ## Quick Start
 
