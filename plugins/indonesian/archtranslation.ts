@@ -53,10 +53,24 @@ type ApiChapter = {
 
 const PAGE_SIZE = 24;
 
+// Some source feeds accidentally concatenate the same complete title twice.
+// Remove only an exact two-half repetition; keep ordinary repeated words intact.
+const displayTitle = (value: string): string => {
+  const title = value.replace(/\\s+/g, ' ').trim();
+  const words = title.split(' ');
+  if (words.length >= 4 && words.length % 2 === 0) {
+    const midpoint = words.length / 2;
+    const first = words.slice(0, midpoint).join(' ');
+    const second = words.slice(midpoint).join(' ');
+    if (first.toLocaleLowerCase() === second.toLocaleLowerCase()) return first;
+  }
+  return title;
+};
+
 class ArchivesNovelPlugin implements Plugin.PluginBase {
   id = 'archtranslation';
   name = 'Archives Novel';
-  icon = '';
+  icon = 'archtranslation.png';
   site = `${SITE}/`;
   version = '1.0.7';
 
@@ -150,7 +164,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
 
   private toItem(novel: ApiNovel): Plugin.NovelItem {
     return {
-      name: novel.title,
+      name: displayTitle(novel.title),
       cover: this.coverUrl(novel),
       path: `novel/${novel.slug}`,
     };
@@ -194,7 +208,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     });
 
     if (sort === 'az') {
-      list = [...list].sort((a, b) => a.title.localeCompare(b.title));
+      list = [...list].sort((a, b) => displayTitle(a.title).localeCompare(displayTitle(b.title)));
     } else if (sort === 'rating') {
       list = [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
     }
