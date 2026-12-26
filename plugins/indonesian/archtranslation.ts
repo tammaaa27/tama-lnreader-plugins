@@ -58,7 +58,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   name = 'Archives Novel';
   icon = '';
   site = `${SITE}/`;
-  version = '1.0.6';
+  version = '1.0.7';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
@@ -109,9 +109,19 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   }
 
   private async fetchJson<T>(url: string): Promise<T> {
-    const text = await this.fetchHtml(url, {
-      notFoundCode: PluginError.NotFound,
+    // The shared fetch helper defaults to Accept: */* and
+    // Accept-Language: *. Use explicit API-friendly headers here because
+    // the site's REST endpoints may reject that generic request profile.
+    const response = await fetchApi(url, {
+      headers: {
+        Accept: 'application/json, text/plain, */*',
+        'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+        Referer: `${SITE}/`,
+      },
     });
+    const text = await response.text();
+    assertNoChallenge(text, url, response.url);
+    checkResponse(response, { notFoundCode: PluginError.NotFound });
     try {
       return JSON.parse(text) as T;
     } catch {
