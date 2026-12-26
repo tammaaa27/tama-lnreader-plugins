@@ -58,7 +58,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   name = 'Archives Novel';
   icon = '';
   site = `${SITE}/`;
-  version = '1.0.5';
+  version = '1.0.6';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
@@ -73,15 +73,12 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
       checkResponse(result, options);
       return body;
     } catch (error) {
-      const failure = error as { code?: PluginErrorCode; status?: number };
+      const failure = error as { code?: PluginErrorCode };
       const code = failure.code;
-      // Some site security layers reject the app request with HTTP 406.
-      // Retry through the user's WebView session before surfacing the error.
-      if (
-        code === PluginError.Captcha ||
-        code === PluginError.Cloudflare ||
-        failure.status === 406
-      ) {
+      // Keep the original behavior: WebView fallback is only for recognized
+      // CAPTCHA/Cloudflare challenges. A 406 response may be an API rejection;
+      // returning WebView HTML here would break JSON endpoints.
+      if (code === PluginError.Captcha || code === PluginError.Cloudflare) {
         const html = await this.fetchViaWebview(url);
         if (html) {
           assertNoChallenge(html, url, url);
@@ -118,17 +115,6 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     try {
       return JSON.parse(text) as T;
     } catch {
-      // A WebView fallback may serialize an application/json response
-      // as an HTML document (for example, a <pre> containing the JSON).
-      // Extract the visible response text before declaring it invalid.
-      const responseText = load(text).text().trim();
-      if (responseText && responseText !== text.trim()) {
-        try {
-          return JSON.parse(responseText) as T;
-        } catch {
-          // Preserve the source-specific InvalidResponse below.
-        }
-      }
       throw createPluginError(PluginError.InvalidResponse, { url });
     }
   }
