@@ -51,10 +51,10 @@ Request or validation failures show an error with a Retry action. The playground
 
 Push your changes to the `master` branch. The [GitHub Action](./.github/workflows/publish-plugins.yml) automatically builds and publishes plugins to the `plugins` branch.
 
-Add your repository URL to the app:
+Add this repository URL to LNReader:
 
 ```
-https://raw.githubusercontent.com/<username>/<repo>/plugins/<tag>/.dist/plugins.min.json
+https://raw.githubusercontent.com/tammaaa27/tama-lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json
 ```
 
 **From Localhost:**
