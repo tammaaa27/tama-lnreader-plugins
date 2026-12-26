@@ -1,4 +1,5 @@
 #!/bin/bash
+# Rebuild includes source icons declared by plugin manifests.
 
 if [ -z "$GITHUB_STEP_SUMMARY" ]; then
     GITHUB_STEP_SUMMARY="/dev/stdout"
