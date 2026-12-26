@@ -8,7 +8,7 @@ This directory contains independent LNReader source plugins.
 | Shinra Novel | https://shinranovel.blogspot.com/ |
 | Rui D | https://www.ruidrive.com/ |
 | Kaori Translation | https://kaoritranslation.blogspot.com/ |
-| Kaito Novel (Zero Kaito) | https://zerokaito.blogspot.com/ |
+| Zero Kaito | https://zerokaito.blogspot.com/ |
 
 Each source has its own plugin ID and implementation. Blogger-based sources use Blogger feeds to build their catalogues and chapter lists. Archives Novel uses its novel API and chapter reader.
 
