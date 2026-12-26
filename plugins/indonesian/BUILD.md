@@ -1,0 +1,1 @@
+Build trigger for the five independent Indonesian LNReader sources. Generated output is published by the Publish Plugins workflow.
