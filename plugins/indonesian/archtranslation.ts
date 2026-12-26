@@ -51,12 +51,6 @@ type ApiChapter = {
   isFree?: boolean;
 };
 
-// Cloudflare treats the app's default WebView UA more harshly than a
-// regular Chrome Android UA, so the hidden WebView presents the latter.
-const WEBVIEW_USER_AGENT =
-  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 ' +
-  '(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
-
 const PAGE_SIZE = 24;
 
 class ArchivesNovelPlugin implements Plugin.PluginBase {
@@ -64,7 +58,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   name = 'Archives Novel';
   icon = '';
   site = `${SITE}/`;
-  version = '1.0.3';
+  version = '1.0.4';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
@@ -79,8 +73,15 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
       checkResponse(result, options);
       return body;
     } catch (error) {
-      const code = (error as { code?: PluginErrorCode }).code;
-      if (code === PluginError.Captcha || code === PluginError.Cloudflare) {
+      const failure = error as { code?: PluginErrorCode; status?: number };
+      const code = failure.code;
+      // Some site security layers reject the app request with HTTP 406.
+      // Retry through the user's WebView session before surfacing the error.
+      if (
+        code === PluginError.Captcha ||
+        code === PluginError.Cloudflare ||
+        failure.status === 406
+      ) {
         const html = await this.fetchViaWebview(url);
         if (html) {
           assertNoChallenge(html, url, url);
@@ -102,7 +103,6 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
           'body, .post-title, .novel-detail, #chapter-content, article',
         timeoutMs: 45000,
         settleMs: 2500,
-        userAgent: WEBVIEW_USER_AGENT,
       });
       if (result.html && !isChallengeHtml(result.html)) return result.html;
       return undefined;
