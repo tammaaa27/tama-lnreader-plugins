@@ -322,7 +322,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   id = 'zerokaito.blogspot.com';
   name = 'Zero Kaito';
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
-  icon = '';
+  icon = 'zerokaito.png';
   site = SITE;
   version = '1.0.7';
 
@@ -389,7 +389,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
       if (!label || seen.has(label)) continue;
       seen.add(label);
       items.push({
-        name: label,
+        name: displayTitle(label),
         path: labelPath(label),
         cover: hdCover(entry.media$thumbnail?.url),
       });
@@ -442,7 +442,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
       const cover = hdCover(entry.media$thumbnail?.url);
       const known = catalogue.byLabel.get(label);
       if (!known) {
-        const item = { name: label, path: labelPath(label), cover };
+        const item = { name: displayTitle(label), path: labelPath(label), cover };
         catalogue.byLabel.set(label, item);
         catalogue.oldest.set(label, date);
         catalogue.items.push(item);
