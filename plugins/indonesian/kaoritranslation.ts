@@ -133,7 +133,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'kaoritranslation.png';
   site = SITE;
-  version = '1.1.5';
+  version = '1.1.6';
 
   // A cold connection to Blogger sometimes dies before the TLS handshake
   // finishes, which shows up as a raw fetch failure; one retry is enough.
@@ -290,6 +290,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
     const covers = new Map<string, string>();
     const labels: string[] = [];
     for (const entry of entries) {
+      if (isChapterTitle(entry.title.$t)) continue;
       const label = entryLabel(entry);
       if (!label || covers.has(label) || SKIP_LABELS.has(label.toLowerCase())) {
         continue;

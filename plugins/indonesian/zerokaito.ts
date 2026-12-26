@@ -168,7 +168,7 @@ const entryLabel = (entry: FeedEntry): string => {
     const key = term.toLowerCase();
     return postTitle.includes(key) || key.includes(postTitle);
   });
-  return titleMatch || candidates[0] || terms.find(term => !isStatusLabel(term)) || terms[0] || '';
+  return titleMatch || candidates[0] || '';
 };
 
 const catalogueEntryLabel = (entry: FeedEntry): string => {
@@ -368,7 +368,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'zerokaito.png';
   site = SITE;
-  version = '1.0.9';
+  version = '1.0.10';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
