@@ -9,6 +9,7 @@ on:
       - 'plugins/**'
       - 'public/**'
       - 'scripts/publish-plugins.sh'
+      - 'scripts/download-plugin-icons.js'
       - '.github/workflows/publish-plugins.yml'
 
 permissions:
