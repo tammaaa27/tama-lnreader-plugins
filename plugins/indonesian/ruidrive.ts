@@ -29,6 +29,19 @@ const MAX_FEED_PAGES = 40;
 
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+// Remove only an exact title repeated as two identical halves.
+const displayTitle = (value: string): string => {
+  const title = collapse(value);
+  const words = title.split(' ');
+  if (words.length >= 4 && words.length % 2 === 0) {
+    const midpoint = words.length / 2;
+    const first = words.slice(0, midpoint).join(' ');
+    const second = words.slice(midpoint).join(' ');
+    if (first.toLocaleLowerCase() === second.toLocaleLowerCase()) return first;
+  }
+  return title;
+};
+
 // Feed thumbnails are 72px; Blogger serves a bigger rendition of the same file.
 const hdCover = (url?: string) =>
   url ? url.replace(/\/(?:s|w)\d+(?:-[^/]*)?\/([^/]+)$/, '/s640/$1') : '';
