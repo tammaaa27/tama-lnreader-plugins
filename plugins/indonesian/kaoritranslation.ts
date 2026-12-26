@@ -23,6 +23,19 @@ const SKIP_LABELS = new Set(['event', 'events', 'info', 'pengumuman']);
 
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+// Remove only an exact title repeated as two identical halves.
+const displayTitle = (value: string): string => {
+  const title = collapse(value);
+  const words = title.split(' ');
+  if (words.length >= 4 && words.length % 2 === 0) {
+    const midpoint = words.length / 2;
+    const first = words.slice(0, midpoint).join(' ');
+    const second = words.slice(midpoint).join(' ');
+    if (first.toLocaleLowerCase() === second.toLocaleLowerCase()) return first;
+  }
+  return title;
+};
+
 // Blogger's q= is literal, so "Doraku" misses a title written "Dōraku";
 // local matching compares deaccented text instead.
 const deaccent = (text: string) =>
