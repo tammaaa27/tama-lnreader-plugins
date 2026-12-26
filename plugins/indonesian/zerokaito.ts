@@ -320,11 +320,11 @@ const catalogue = {
 
 class ZeroKaitoPlugin implements Plugin.PluginBase {
   id = 'zerokaito.blogspot.com';
-  name = 'Kaito Novel';
+  name = 'Zero Kaito';
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = '';
   site = SITE;
-  version = '1.0.6';
+  version = '1.0.7';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
