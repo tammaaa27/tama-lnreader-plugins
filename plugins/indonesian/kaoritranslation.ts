@@ -100,7 +100,7 @@ const catalogue = {
 };
 
 const seriesItem = (series: Series): Plugin.NovelItem => ({
-  name: stripIndexSuffix(series.label) || series.label,
+  name: displayTitle(stripIndexSuffix(series.label) || series.label),
   path: `/search/label/${encodeURIComponent(series.label)}`,
   cover: series.cover,
 });
@@ -109,7 +109,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
   id = 'kaoritranslation.blogspot.com';
   name = 'Kaori Translation';
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
-  icon = '';
+  icon = 'kaoritranslation.png';
   site = SITE;
   version = '1.1.3';
 
@@ -275,7 +275,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
         ),
     );
     return kept.map(label => ({
-      name: stripIndexSuffix(label) || label,
+      name: displayTitle(stripIndexSuffix(label) || label),
       path: `/search/label/${encodeURIComponent(label)}`,
       cover: covers.get(label) || '',
     }));
@@ -494,7 +494,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
     const pageCover = postBody?.find('img').first().attr('src') || '';
 
     return {
-      name: stripIndexSuffix(label || title) || 'Tanpa Judul',
+      name: displayTitle(stripIndexSuffix(label || title) || 'Tanpa Judul'),
       // The app stores the novel under the path that opened it, so the detail
       // path must stay identical to the tapped item (label path or post path).
       path: novelPath,
