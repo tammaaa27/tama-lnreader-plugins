@@ -111,7 +111,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'kaoritranslation.png';
   site = SITE;
-  version = '1.1.3';
+  version = '1.1.4';
 
   // A cold connection to Blogger sometimes dies before the TLS handshake
   // finishes, which shows up as a raw fetch failure; one retry is enough.
