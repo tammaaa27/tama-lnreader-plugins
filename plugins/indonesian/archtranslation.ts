@@ -58,7 +58,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   name = 'Archives Novel';
   icon = '';
   site = `${SITE}/`;
-  version = '1.0.4';
+  version = '1.0.5';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
@@ -118,6 +118,17 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     try {
       return JSON.parse(text) as T;
     } catch {
+      // A WebView fallback may serialize an application/json response
+      // as an HTML document (for example, a <pre> containing the JSON).
+      // Extract the visible response text before declaring it invalid.
+      const responseText = load(text).text().trim();
+      if (responseText && responseText !== text.trim()) {
+        try {
+          return JSON.parse(responseText) as T;
+        } catch {
+          // Preserve the source-specific InvalidResponse below.
+        }
+      }
       throw createPluginError(PluginError.InvalidResponse, { url });
     }
   }
