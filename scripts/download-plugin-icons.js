@@ -102,30 +102,10 @@ const notAvailableImage = fs.readFileSync(
           continue;
         }
 
-        const imageSize = sizeOf(image);
-        const exist = fs.existsSync(icon);
-
-        if (!exist) {
-          const dir = path.dirname(icon);
-          fs.mkdirSync(dir, { recursive: true });
-        }
-
-        if (
-          ((imageSize?.width || size) > minSize &&
-            (imageSize?.height || size) > minSize) ||
-          !exist
-        ) {
-          fs.writeFileSync(icon, image);
-          console.log('  ', name.padEnd(26), `(${id})`, '\r✅');
-        } else {
-          console.log(
-            '  ',
-            name.padEnd(26),
-            `(${id})`.padEnd(20),
-            'Low quality',
-            '\r🔄',
-          );
-        }
+        const dir = path.dirname(icon);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(icon, image);
+        console.log('  ', name.padEnd(26), `(${id})`, '\\r✅');
       } else {
         console.log('  ', `Skipping ${name}`.padEnd(26), `(${id})`, '\r🔄');
       }
