@@ -1,6 +1,6 @@
 import { load as parseHTML } from 'cheerio';
-import { fetchApi } from '@libs/fetch';
-import { sanitizeContent } from '@libs/sanitize';
+import { fetchApi, fetchViaWebview } from '@libs/fetch';
+
 import { Plugin } from '@/types/plugin';
 import { NovelStatus } from '@libs/novelStatus';
 import {
@@ -10,6 +10,67 @@ import {
   isPluginError,
   PluginError,
 } from '@libs/pluginError';
+
+
+/**
+ * Keep chapter cleanup inside each plugin bundle. LNReader does not expose
+ * the repository website's @libs/sanitize module to plugin runtimes.
+ */
+const sanitizeContent = (
+  $: any,
+  content: any,
+  options?: { baseUrl?: string; remove?: string },
+): string => {
+  if (options?.remove) content.find(options.remove).remove();
+  content.find('script, style, ins, noscript, iframe').remove();
+  content.find('[hidden]').remove();
+  content.find('[style]').each((_: number, el: any) => {
+    const node = $(el);
+    if (/display\\s*:\\s*none|visibility\\s*:\\s*hidden|opacity\\s*:\\s*0/i.test(node.attr('style') || '')) node.remove();
+  });
+  if (options?.baseUrl) {
+    content.find('img').each((_: number, el: any) => {
+      const node = $(el);
+      const src = node.attr('src') || '';
+      if (!src || src.startsWith('data:')) return;
+      try { node.attr('src', new URL(src, options.baseUrl).href); } catch { /* keep original */ }
+    });
+  }
+  content.find('*').each((_: number, el: any) => {
+    const node = $(el);
+    for (const name of Object.keys(el.attribs || {})) {
+      const value = String(el.attribs[name] || '').replace(/[\\x00-\\x20]+/g, '').toLowerCase();
+      if (/^on/i.test(name) || ((name === 'href' || name === 'src') && /^(javascript|vbscript):/.test(value))) {
+        node.removeAttr(name);
+      }
+    }
+  });
+  return (content.html() || '').replace(/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\uFFFE\\uFFFF]/g, '').trim();
+};
+
+const fetchChapterHtml = async (
+  url: string,
+  fetchHtml: () => Promise<string>,
+): Promise<string> => {
+  try {
+    return await fetchHtml();
+  } catch (error) {
+    const failure = error as { status?: number; code?: string };
+    if (
+      failure.status !== 406 &&
+      failure.code !== PluginError.Captcha &&
+      failure.code !== PluginError.Cloudflare
+    ) throw error;
+    const result = await fetchViaWebview(url, {
+      waitForSelector: 'body, .post-body.entry-content, .chapter-reader-body, article',
+      timeoutMs: 45000,
+      settleMs: 2500,
+    });
+    if (!result?.html) throw error;
+    assertNoChallenge(result.html, url, url);
+    return result.html;
+  }
+};
 
 const SITE = 'https://kaoritranslation.blogspot.com';
 const LIST_PAGE = 30;
@@ -553,7 +614,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
 
   async parseChapter(chapterPath: string): Promise<string> {
     const url = this.resolveUrl(chapterPath);
-    const body = await this.fetchHtml(url);
+    const body = await fetchChapterHtml(url, () => this.fetchHtml(url));
     const $ = parseHTML(body);
     const content = $('.post-body.entry-content').first();
     if (!content.length) {
