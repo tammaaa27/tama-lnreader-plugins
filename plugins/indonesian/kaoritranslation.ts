@@ -11,7 +11,6 @@ import {
   PluginError,
 } from '@libs/pluginError';
 
-
 /**
  * Keep chapter cleanup inside each plugin bundle. LNReader does not expose
  * the repository website's @libs/sanitize module to plugin runtimes.
@@ -26,7 +25,7 @@ const sanitizeContent = (
   content.find('[hidden]').remove();
   content.find('[style]').each((_: number, el: any) => {
     const node = $(el);
-    if (/display\\s*:\\s*none|visibility\\s*:\\s*hidden|opacity\\s*:\\s*0/i.test(node.attr('style') || '')) node.remove();
+    if (/display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0/i.test(node.attr('style') || '')) node.remove();
   });
   if (options?.baseUrl) {
     content.find('img').each((_: number, el: any) => {
@@ -39,13 +38,13 @@ const sanitizeContent = (
   content.find('*').each((_: number, el: any) => {
     const node = $(el);
     for (const name of Object.keys(el.attribs || {})) {
-      const value = String(el.attribs[name] || '').replace(/[\\x00-\\x20]+/g, '').toLowerCase();
+      const value = String(el.attribs[name] || '').replace(/[\x00-\x20]+/g, '').toLowerCase();
       if (/^on/i.test(name) || ((name === 'href' || name === 'src') && /^(javascript|vbscript):/.test(value))) {
         node.removeAttr(name);
       }
     }
   });
-  return (content.html() || '').replace(/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\uFFFE\\uFFFF]/g, '').trim();
+  return (content.html() || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').trim();
 };
 
 const fetchChapterHtml = async (
@@ -550,12 +549,12 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
       'Source|Sumber|Sinopsis';
     const metaLine = (metaLabel: string, optionalColon = false): string => {
       const tail =
-        `(?=(?:(?:${META_LABELS})\\s*:)|Sinopsis|List Volume|` +
+        `(?=(?:(?:${META_LABELS})\s*:)|Sinopsis|List Volume|` +
         'Daftar (?:Volume|Chapter|Isi)|Baca Juga|Related Posts|' +
-        'Volume\\s*\\d+|Illustrasi|Ilustrasi|Chapter\\s*\\d+|' +
+        'Volume\s*\\d+|Illustrasi|Ilustrasi|Chapter\s*\\d+|' +
         'Prolog|Epilog|Afterword|$)';
       const re = new RegExp(
-        `(?:${metaLabel})${optionalColon ? '\\s*:?\\s*' : '\\s*:\\s*'}([^]*?)${tail}`,
+        `(?:${metaLabel})${optionalColon ? '\s*:?\s*' : '\s*:\s*'}([^]*?)${tail}`,
         'i',
       );
       const m = plain.match(re);
