@@ -20,31 +20,52 @@ const sanitizeContent = (
   content: any,
   options?: { baseUrl?: string; remove?: string },
 ): string => {
-  if (options?.remove) content.find(options.remove).remove();
+  if (options?.remove) {
+    content.find(options.remove).remove();
+  }
   content.find('script, style, ins, noscript, iframe').remove();
   content.find('[hidden]').remove();
   content.find('[style]').each((_: number, el: any) => {
     const node = $(el);
-    if (/display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0/i.test(node.attr('style') || '')) node.remove();
+    const style = node.attr('style') || '';
+    if (
+      /display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0/i.test(
+        style,
+      )
+    ) {
+      node.remove();
+    }
   });
   if (options?.baseUrl) {
     content.find('img').each((_: number, el: any) => {
       const node = $(el);
       const src = node.attr('src') || '';
       if (!src || src.startsWith('data:')) return;
-      try { node.attr('src', new URL(src, options.baseUrl).href); } catch { /* keep original */ }
+      try {
+        node.attr('src', new URL(src, options.baseUrl).href);
+      } catch {
+        // Keep the original URL if it cannot be resolved.
+      }
     });
   }
   content.find('*').each((_: number, el: any) => {
     const node = $(el);
     for (const name of Object.keys(el.attribs || {})) {
-      const value = String(el.attribs[name] || '').replace(/[\x00-\x20]+/g, '').toLowerCase();
-      if (/^on/i.test(name) || ((name === 'href' || name === 'src') && /^(javascript|vbscript):/.test(value))) {
+      const value = String(el.attribs[name] || '')
+        .replace(/[\x00-\x20]+/g, '')
+        .toLowerCase();
+      if (
+        /^on/i.test(name) ||
+        ((name === 'href' || name === 'src') &&
+          /^(javascript|vbscript):/.test(value))
+      ) {
         node.removeAttr(name);
       }
     }
   });
-  return (content.html() || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').trim();
+  return (content.html() || '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '')
+    .trim();
 };
 
 const fetchChapterHtml = async (
@@ -59,9 +80,12 @@ const fetchChapterHtml = async (
       failure.status !== 406 &&
       failure.code !== PluginError.Captcha &&
       failure.code !== PluginError.Cloudflare
-    ) throw error;
+    ) {
+      throw error;
+    }
     const result = await fetchViaWebview(url, {
-      waitForSelector: 'body, .post-body.entry-content, .chapter-reader-body, article',
+      waitForSelector:
+        'body, .post-body.entry-content, .chapter-reader-body, article',
       timeoutMs: 45000,
       settleMs: 2500,
     });
