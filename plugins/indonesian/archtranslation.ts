@@ -1,6 +1,6 @@
 import { load } from 'cheerio';
 import { fetchApi, fetchViaWebview } from '@libs/fetch';
-import { sanitizeContent } from '@libs/sanitize';
+
 import { Plugin } from '@/types/plugin';
 import { NovelStatus } from '@libs/novelStatus';
 import { Filters, FilterTypes } from '@libs/filterInputs';
@@ -12,6 +12,90 @@ import {
   isChallengeHtml,
   type PluginErrorCode,
 } from '@libs/pluginError';
+
+/**
+ * Keep chapter cleanup inside each plugin bundle. LNReader does not expose
+ * the repository website's @libs/sanitize module to plugin runtimes.
+ */
+const sanitizeContent = (
+  $: any,
+  content: any,
+  options?: { baseUrl?: string; remove?: string },
+): string => {
+  if (options?.remove) {
+    content.find(options.remove).remove();
+  }
+  content.find('script, style, ins, noscript, iframe').remove();
+  content.find('[hidden]').remove();
+  content.find('[style]').each((_: number, el: any) => {
+    const node = $(el);
+    const style = node.attr('style') || '';
+    if (
+      /display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0/i.test(
+        style,
+      )
+    ) {
+      node.remove();
+    }
+  });
+  if (options?.baseUrl) {
+    content.find('img').each((_: number, el: any) => {
+      const node = $(el);
+      const src = node.attr('src') || '';
+      if (!src || src.startsWith('data:')) return;
+      try {
+        node.attr('src', new URL(src, options.baseUrl).href);
+      } catch {
+        // Keep the original URL if it cannot be resolved.
+      }
+    });
+  }
+  content.find('*').each((_: number, el: any) => {
+    const node = $(el);
+    for (const name of Object.keys(el.attribs || {})) {
+      const value = String(el.attribs[name] || '')
+        .replace(/[\x00-\x20]+/g, '')
+        .toLowerCase();
+      if (
+        /^on/i.test(name) ||
+        ((name === 'href' || name === 'src') &&
+          /^(javascript|vbscript):/.test(value))
+      ) {
+        node.removeAttr(name);
+      }
+    }
+  });
+  return (content.html() || '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '')
+    .trim();
+};
+
+const fetchChapterHtml = async (
+  url: string,
+  fetchHtml: () => Promise<string>,
+): Promise<string> => {
+  try {
+    return await fetchHtml();
+  } catch (error) {
+    const failure = error as { status?: number; code?: string };
+    if (
+      failure.status !== 406 &&
+      failure.code !== PluginError.Captcha &&
+      failure.code !== PluginError.Cloudflare
+    ) {
+      throw error;
+    }
+    const result = await fetchViaWebview(url, {
+      waitForSelector:
+        'body, .post-body.entry-content, .chapter-reader-body, article',
+      timeoutMs: 45000,
+      settleMs: 2500,
+    });
+    if (!result?.html) throw error;
+    assertNoChallenge(result.html, url, url);
+    return result.html;
+  }
+};
 
 const SITE = 'https://archtranslation.com';
 const API = `${SITE}/wp-json/archnovel/v1`;
@@ -301,9 +385,9 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     }
     const [, novelSlug, chapterSlug] = match;
     const url = `${SITE}/novel/${novelSlug}/chapter/${chapterSlug}`;
-    const html = await this.fetchHtml(url, {
+    const html = await fetchChapterHtml(url, () => this.fetchHtml(url, {
       notFoundCode: PluginError.NotFound,
-    });
+    }));
     const $ = load(html);
     const content = $('.chapter-reader-body').first();
     if (!content.length) {
