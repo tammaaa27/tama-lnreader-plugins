@@ -133,7 +133,7 @@ const hdCover = (url?: string) =>
 // Titles that mark a real chapter post. The series index post (the one that
 // carries the synopsis) never matches, so it can be told apart from chapters.
 const CHAPTER_TITLE =
-  /chapter|bab|prolog|prelude|epilog|interlude|ilustrasi|illustrasi|afterword|oneshot|jilid|volume|\bvol\b|kata penutup|prekuel|prequel|selingan|side story|bonus/i;
+  /chapter|bab|prolog|prelude|epilog|interlude|ilustrasi|illustrasi|afterword|oneshot|kata penutup|prekuel|prequel|selingan|side story|bonus/i;
 
 // Labels that describe a post, not a series. Kaito tags every post of a
 // finished series with "Tamat" and its English releases with "English", so the
@@ -452,7 +452,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'shinranovel.png';
   site = SITE;
-  version = '1.0.4';
+  version = '1.0.5';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
