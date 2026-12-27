@@ -156,7 +156,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   name = 'Archives Novel';
   icon = 'archtranslation.png';
   site = `${SITE}/`;
-  version = '1.0.9';
+  version = '1.1.0';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
