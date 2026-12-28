@@ -1,5 +1,5 @@
 name: Publish Plugins
-# Rebuild trigger: README branding update
+# Rebuild trigger: remove retired Shinra Novel from all-branch output
 
 on:
   push:
