@@ -139,7 +139,7 @@ const CHAPTER_TITLE =
 // finished series with "Tamat" and its English releases with "English", so the
 // first category is often not the series name.
 const STATUS_LABEL =
-  /^(tamat|completed|complete|ongoing|berjalan|hiatus|dropped|drop|english|indonesia|oneshot|ln|wn)$/i;
+  /^(tamat|completed|complete|ongoing|berjalan|hiatus|dropped|drop|english|indonesia|oneshot|ln|wn|trakteer|donate|donation|support)$/i;
 
 const GENERIC_LABELS = new Set([
   'novel', 'light novel', 'web novel', 'ln', 'wn', 'manga', 'manhwa',
@@ -452,7 +452,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'shinranovel.png';
   site = SITE;
-  version = '1.0.5';
+  version = '1.0.6';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
