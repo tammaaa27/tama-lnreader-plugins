@@ -5,7 +5,6 @@ This directory contains independent LNReader source plugins.
 | Plugin | Source |
 |---|---|
 | Archives Novel | https://archtranslation.com/ |
-| Shinra Novel | https://shinranovel.blogspot.com/ |
 | Rui D | https://www.ruidrive.com/ |
 | Kaori Translation | https://kaoritranslation.blogspot.com/ |
 | Zero Kaito | https://zerokaito.blogspot.com/ |
