@@ -379,9 +379,9 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     // endpoint as a compatibility fallback in case the site still serves it.
     for (const endpoint of endpoints) {
       try {
-        const result = await this.fetchJson<{ volumes?: ApiVolume[] } | ApiVolume[]>(
-          endpoint,
-        );
+        const result = await this.fetchJson<
+          { volumes?: ApiVolume[] } | ApiVolume[]
+        >(endpoint);
         const volumes = Array.isArray(result) ? result : result?.volumes;
         if (Array.isArray(volumes)) return volumes;
         lastError = createPluginError(PluginError.InvalidResponse, {
@@ -392,9 +392,12 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
       }
     }
 
-    throw lastError || createPluginError(PluginError.InvalidResponse, {
-      url: `${API}/novels/${slug}/volumes`,
-    });
+    throw (
+      lastError ||
+      createPluginError(PluginError.InvalidResponse, {
+        url: `${API}/novels/${slug}/volumes`,
+      })
+    );
   }
 
   async parseNovel(novelPath: string): Promise<Plugin.SourceNovel> {
