@@ -180,8 +180,8 @@ const deaccent = (text: string) =>
 const hdCover = (url?: string): string => {
   if (!url) return '';
   return url
-    .replace(/\\/(?:s|w)\\d+(?:-[a-z0-9-]+)*(?=\\/)/i, '/s1600')
-    .replace(/=(?:s|w)\\d+(?:-[a-z0-9-]+)*/i, '=s1600');
+    .replace(/\/(?:s|w)\d+(?:-[a-z0-9-]+)*(?=\/)/i, '/s1600')
+    .replace(/=(?:s|w)\d+(?:-[a-z0-9-]+)*/i, '=s1600');
 };
 
 const stripIndexSuffix = (name: string) =>
