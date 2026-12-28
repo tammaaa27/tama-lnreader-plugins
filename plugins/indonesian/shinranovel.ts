@@ -143,6 +143,7 @@ const STATUS_LABEL =
 
 const GENERIC_LABELS = new Set([
   'novel', 'light novel', 'web novel', 'ln', 'wn', 'manga', 'manhwa',
+  'pdf', 'genre', 'genres',
   'action', 'adventure', 'comedy', 'drama', 'fantasy', 'horror', 'romance',
   'sci-fi', 'science fiction', 'slice of life', 'supernatural', 'mystery',
   'psychological', 'school life', 'seinen', 'shoujo', 'shounen', 'josei',
@@ -452,7 +453,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'shinranovel.png';
   site = SITE;
-  version = '1.0.7';
+  version = '1.0.8';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
