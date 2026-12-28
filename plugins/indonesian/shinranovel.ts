@@ -258,10 +258,10 @@ const entryLabel = (entry: FeedEntry): string => {
 const catalogueEntryLabel = (entry: FeedEntry): string => {
   const title = collapse(entry.title.$t);
   if (CHAPTER_TITLE.test(title)) return '';
-  const content = entry.content?.$t || '';
-  // Index posts carry a synopsis. If an older feed omits content, retain the
-  // non-chapter fallback rather than dropping an otherwise valid series.
-  if (content && !/sinopsis/i.test(content)) return '';
+  // Blogger feed content is not consistent across post templates. Do not
+  // require a literal 'Sinopsis' marker here: valid index posts can omit it
+  // from the feed projection. Chapter titles and label filtering are enough
+  // to keep the catalogue focused; synopsis detection remains in pickIndex().
   return entryLabel(entry);
 };
 
@@ -452,7 +452,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'shinranovel.png';
   site = SITE;
-  version = '1.0.6';
+  version = '1.0.7';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
