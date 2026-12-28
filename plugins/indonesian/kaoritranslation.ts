@@ -173,9 +173,16 @@ const displayTitle = (value: string): string => {
 const deaccent = (text: string) =>
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-// Feed thumbnails are 72px; Blogger serves a bigger rendition of the same file.
-const hdCover = (url?: string) =>
-  url ? url.replace(/\/(?:s|w)\d+(?:-[^/]*)?\/([^/]+)$/, '/s640/$1') : '';
+// Blogger feed thumbnails are tiny (often 72px). Request the largest
+// standard Blogger rendition instead of the feed-sized image. Handle both
+// legacy path variants (/s72-c/name.jpg, /w72-h72/...) and modern
+// query-style variants (...=s72-c).
+const hdCover = (url?: string): string => {
+  if (!url) return '';
+  return url
+    .replace(/\\/(?:s|w)\\d+(?:-[a-z0-9-]+)*(?=\\/)/i, '/s1600')
+    .replace(/=(?:s|w)\\d+(?:-[a-z0-9-]+)*/i, '=s1600');
+};
 
 const stripIndexSuffix = (name: string) =>
   collapse(name)
