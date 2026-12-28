@@ -120,13 +120,13 @@ for (let language in languages) {
     const normalisedName = name.replace(/\[.*\]/, '');
 
     // --only-new logic
-    if (
-      ONLY_NEW &&
-      existingPlugins[id] &&
-      compareVersions(existingPlugins[id].version, version) >= 0
-    ) {
-      // console.log(`   Skipping ${name} (${id}) - not newer`, '\r🔁');
-      return;
+    if (ONLY_NEW && existingPlugins[id]) {
+      if (compareVersions(existingPlugins[id].version, version) >= 0) {
+        // console.log(`   Skipping ${name} (${id}) - not newer`, '\r🔁');
+        return;
+      }
+      // Keep one manifest entry per plugin ID when a newer branch build wins.
+      json = json.filter(plugin => plugin.id !== id);
     }
 
     const info = {
@@ -148,6 +148,7 @@ for (let language in languages) {
       pluginSet.add(id);
     }
     json.push(info);
+    existingPlugins[id] = info;
 
     pluginsPerLanguage[language] += 1;
     if (filters !== undefined) {
