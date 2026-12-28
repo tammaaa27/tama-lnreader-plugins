@@ -235,36 +235,73 @@ const normalizeLabel = (raw: string) =>
 const isStatusLabel = (term: string) =>
   STATUS_LABEL.test(term.replace(/[[\]]/g, '').trim());
 
-// Kaito stores the series name in one of the categories; the others are status
-// or language tags added by the translator.
-const entryLabel = (entry: FeedEntry): string => {
-  const terms = (entry.category || [])
-    .map(category => normalizeLabel(category.term))
-    .filter(Boolean);
-  const candidates = terms.filter(
-    term =>
-      !isStatusLabel(term) &&
-      !GENERIC_LABELS.has(term.toLowerCase().replace(/\s+/g, ' ').trim()),
+// Only index posts belong in the catalogue. Blogger labels also include
+// genres, PDF/download markers, status tags and donation links, so labels
+// must never be used as a substitute for identifying an actual index post.
+const normalizedKey = (value: string) =>
+  collapse(value)
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+const novelTitleFromEntry = (entry: FeedEntry): string => {
+  const html = entry.content?.$t || '';
+  if (!html) return '';
+  const $ = parseHTML(html);
+  const plain = collapse($.root().text());
+
+  // Prefer an explicit title field inside the index article when present.
+  const explicitTitle = metaText(plain, 'Judul|Title');
+  if (explicitTitle) return displayTitle(explicitTitle);
+
+  // Otherwise use the Blogger post title, removing volume/free decorations.
+  return displayTitle(
+    collapse(entry.title.$t)
+      .replace(/^(?:\[(?:free|vol(?:ume)?\.?\s*\d*|jilid\s*\d*)\]\s*)+/i, '')
+      .replace(/^(?:vol(?:ume)?\.?\s*\d+|jilid\s*\d+)\s*[-:–—.]?\s*/i, '')
+      .trim(),
   );
-  const postTitle = collapse(entry.title.$t).toLowerCase();
-  // Prefer the label that corresponds to the index post's own title when
-  // genre/category labels happen to appear before the series label.
-  const titleMatch = candidates.find(term => {
-    const key = term.toLowerCase();
-    return postTitle.includes(key) || key.includes(postTitle);
-  });
-  return titleMatch || candidates[0] || '';
 };
 
-const catalogueEntryLabel = (entry: FeedEntry): string => {
+const isNovelIndexEntry = (entry: FeedEntry): boolean => {
   const title = collapse(entry.title.$t);
-  if (CHAPTER_TITLE.test(title)) return '';
-  // Blogger feed content is not consistent across post templates. Do not
-  // require a literal 'Sinopsis' marker here: valid index posts can omit it
-  // from the feed projection. Chapter titles and label filtering are enough
-  // to keep the catalogue focused; synopsis detection remains in pickIndex().
-  return entryLabel(entry);
+  if (!title || CHAPTER_TITLE.test(title)) return false;
+  const html = entry.content?.$t || '';
+  if (!html) return false;
+  const $ = parseHTML(html);
+  const plain = collapse($.root().text());
+  const hasSynopsis = /\bsinopsis\b/i.test(plain);
+  const hasNovelMetadata =
+    /\b(?:genre|genres|author|author\(s\)|status)\s*:/i.test(plain);
+  const looksLikeDonation = /trakteer|donate|donation|support/i.test(title);
+  return hasSynopsis && hasNovelMetadata && !looksLikeDonation;
 };
+
+const novelLabelForEntry = (entry: FeedEntry): string => {
+  if (!isNovelIndexEntry(entry)) return '';
+  const titleKey = normalizedKey(novelTitleFromEntry(entry));
+  if (!titleKey) return '';
+
+  const candidates = (entry.category || [])
+    .map(category => normalizeLabel(category.term))
+    .filter(Boolean)
+    .filter(term => {
+      const key = normalizedKey(term);
+      return key && !isStatusLabel(term) && !GENERIC_LABELS.has(key);
+    });
+
+  // Require a real match between the article's novel title and its series
+  // label. Never fall back to the first arbitrary Blogger category.
+  return (
+    candidates.find(term => {
+      const key = normalizedKey(term);
+      return key === titleKey || titleKey.includes(key) || key.includes(titleKey);
+    }) || ''
+  );
+};
+
+const catalogueEntryLabel = (entry: FeedEntry): string =>
+  novelLabelForEntry(entry);
 
 const entryLabels = (entry: FeedEntry): string[] =>
   (entry.category || []).map(category => normalizeLabel(category.term));
@@ -453,7 +490,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'shinranovel.png';
   site = SITE;
-  version = '1.0.8';
+  version = '1.0.9';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
@@ -518,7 +555,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
       if (!label || seen.has(label)) continue;
       seen.add(label);
       items.push({
-        name: displayTitle(label),
+        name: novelTitleFromEntry(entry),
         path: labelPath(label),
         cover: hdCover(entry.media$thumbnail?.url),
       });
@@ -539,7 +576,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
         ),
       ).catch(() => [] as FeedEntry[])
     )[0];
-    if (self) return entryLabel(self);
+    if (self) return novelLabelForEntry(self);
 
     const page = await this.fetchHtml(this.resolveUrl(cleanPath)).catch(
       () => '',
@@ -571,7 +608,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
       const cover = hdCover(entry.media$thumbnail?.url);
       const known = catalogue.byLabel.get(label);
       if (!known) {
-        const item = { name: displayTitle(label), path: labelPath(label), cover };
+        const item = { name: novelTitleFromEntry(entry), path: labelPath(label), cover };
         catalogue.byLabel.set(label, item);
         catalogue.oldest.set(label, date);
         catalogue.items.push(item);
