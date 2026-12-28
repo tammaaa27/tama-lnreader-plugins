@@ -17,54 +17,95 @@ import {
  * Keep chapter cleanup inside each plugin bundle. LNReader does not expose
  * the repository website's @libs/sanitize module to plugin runtimes.
  */
+/**
+ * Sanitize chapter HTML using the same safety rules as PlugNovIndo while
+ * keeping the source-specific cleanup selector and LNReader bundle isolation.
+ */
 const sanitizeContent = (
   $: any,
   content: any,
   options?: { baseUrl?: string; remove?: string },
 ): string => {
-  if (options?.remove) {
-    content.find(options.remove).remove();
-  }
+  const allowedTags =
+    'a, abbr, b, big, blockquote, br, center, cite, code, dd, del, dfn, div, dl, dt, em, figcaption, figure, font, h1, h2, h3, h4, h5, h6, hr, i, img, ins, kbd, li, mark, ol, p, pre, q, s, samp, small, source, span, strike, strong, sub, sup, table, tbody, td, tfoot, th, thead, tr, tt, u, ul, var, wbr';
+  const isHiddenStyle = (style: string) =>
+    /display\s*:\s*none|visibility\s*:\s*hidden|(?:opacity|font-size)\s*:\s*0*\.?0+(?:[a-z]+|%)?(?=\s*(?:;|$|!))/i.test(
+      style,
+    );
+
+  if (options?.remove) content.find(options.remove).remove();
   content.find('script, style, ins, noscript, iframe').remove();
-  content.find('[hidden]').remove();
-  content.find('[style]').each((_: number, el: any) => {
-    const node = $(el);
-    const style = node.attr('style') || '';
-    if (
-      /display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0/i.test(
-        style,
-      )
-    ) {
-      node.remove();
-    }
-  });
+
   if (options?.baseUrl) {
     content.find('img').each((_: number, el: any) => {
       const node = $(el);
       const src = node.attr('src') || '';
       if (!src || src.startsWith('data:')) return;
-      try {
-        node.attr('src', new URL(src, options.baseUrl).href);
-      } catch {
-        // Keep the original URL if it cannot be resolved.
+      if (src.startsWith('//')) {
+        node.attr('src', `https:${src}`);
+      } else if (!/^[a-z][a-z\d+.-]*:/i.test(src)) {
+        try {
+          node.attr('src', new URL(src, options.baseUrl).href);
+        } catch {
+          // Keep the source URL if it cannot be resolved.
+        }
       }
     });
   }
+
+  content.find('[hidden]').remove();
+  content.find('[style]').each((_: number, el: any) => {
+    const node = $(el);
+    if (isHiddenStyle(node.attr('style') || '')) node.remove();
+  });
+
+  // Unwrap unsupported elements instead of dropping their readable text.
+  let unsupported = content.find('*').not(allowedTags);
+  while (unsupported.length) {
+    unsupported.each((_: number, el: any) => {
+      const node = $(el);
+      node.replaceWith(node.html() || '');
+    });
+    unsupported = content.find('*').not(allowedTags);
+  }
+
+  // Remove empty layout wrappers left behind by advertisements.
+  const divs = content.find('div').toArray().reverse();
+  for (const el of divs) {
+    const node = $(el);
+    if (!node.children().length && !node.text().trim()) node.remove();
+  }
+
   content.find('*').each((_: number, el: any) => {
     const node = $(el);
     for (const name of Object.keys(el.attribs || {})) {
-      const value = String(el.attribs[name] || '')
-        .replace(/[\x00-\x20]+/g, '')
-        .toLowerCase();
+      if (/^on/i.test(name)) {
+        node.removeAttr(name);
+        continue;
+      }
+      if (name === 'href' || name === 'src') {
+        const value = String(el.attribs[name] || '')
+          .split('')
+          .filter((char: string) => char.charCodeAt(0) > 32)
+          .join('')
+          .toLowerCase();
+        if (
+          /^(javascript|vbscript):/.test(value) ||
+          (value.startsWith('data:') && !value.startsWith('data:image/'))
+        ) {
+          node.removeAttr(name);
+          continue;
+        }
+      }
       if (
-        /^on/i.test(name) ||
-        ((name === 'href' || name === 'src') &&
-          /^(javascript|vbscript):/.test(value))
+        el.attribs[name] &&
+        !/^[A-Za-z_:][A-Za-z0-9_.:-]*$/.test(name)
       ) {
         node.removeAttr(name);
       }
     }
   });
+
   return (content.html() || '')
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '')
     .trim();
@@ -156,7 +197,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   name = 'Archives Novel';
   icon = 'archtranslation.png';
   site = `${SITE}/`;
-  version = '1.1.0';
+  version = '1.1.1';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
