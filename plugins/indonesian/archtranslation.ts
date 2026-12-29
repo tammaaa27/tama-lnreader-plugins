@@ -197,7 +197,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   name = 'Archives Novel';
   icon = 'archtranslation.png';
   site = `${SITE}/`;
-  version = '1.1.1';
+  version = '1.1.2';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
@@ -368,6 +368,51 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
       .map(novel => this.toItem(novel));
   }
 
+  private async getNovelVolumes(slug: string): Promise<ApiVolume[]> {
+    const encodedSlug = encodeURIComponent(slug);
+    const endpoints = [
+      `${API}/novels/${encodedSlug}/volumes`,
+      `${SITE}/api/novels/${encodedSlug}/volumes`,
+    ];
+    let lastError: unknown;
+
+    for (const endpoint of endpoints) {
+      try {
+        const result = await this.fetchJson<unknown>(endpoint);
+        // The site's custom REST route has returned more than one envelope
+        // shape across deployments. Normalize the supported list containers.
+        const payload = result as {
+          volumes?: unknown;
+          data?: unknown;
+          results?: unknown;
+          items?: unknown;
+        };
+        const candidates = [
+          Array.isArray(result) ? result : undefined,
+          payload?.volumes,
+          Array.isArray(payload?.data) ? payload.data : undefined,
+          (payload?.data as { volumes?: unknown } | undefined)?.volumes,
+          payload?.results,
+          payload?.items,
+        ];
+        const volumes = candidates.find(Array.isArray);
+        if (volumes) return volumes as ApiVolume[];
+        lastError = createPluginError(PluginError.InvalidResponse, {
+          url: endpoint,
+        });
+      } catch (error) {
+        lastError = error;
+      }
+    }
+
+    throw (
+      lastError ||
+      createPluginError(PluginError.InvalidResponse, {
+        url: endpoints[0],
+      })
+    );
+  }
+
   async parseNovel(novelPath: string): Promise<Plugin.SourceNovel> {
     const slug = novelPath.replace(/^novel\//, '').replace(/\/+$/, '');
     const catalog = await this.getCatalog();
@@ -377,9 +422,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
         url: `${SITE}/novel/${slug}`,
       });
     }
-    const { volumes = [] } = await this.fetchJson<{ volumes?: ApiVolume[] }>(
-      `${SITE}/api/novels/${slug}/volumes`,
-    );
+    const volumes = await this.getNovelVolumes(slug);
 
     const chapters: Plugin.ChapterItem[] = [];
     for (const volume of volumes) {
