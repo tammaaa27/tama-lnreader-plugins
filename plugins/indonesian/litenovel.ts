@@ -78,7 +78,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.1';
+  version = '1.0.2';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
@@ -171,32 +171,47 @@ class LiteNovelPlugin implements Plugin.PluginBase {
     const term = searchTerm.trim();
     if (!term) return [];
     const page = Math.max(1, pageNo || 1);
-    const params = new URLSearchParams();
-    params.set('author', '');
-    params.set('yearx', '');
-    params.set('status', '');
-    params.set('title', term);
-    params.set('type', '');
-    params.set('order', 'title');
-    for (const country of ['china', 'jepang', 'korea', 'unknown']) {
-      params.append('country[]', country);
+    const makeAdvancedUrl = (includeCountries: boolean) => {
+      const params = new URLSearchParams();
+      params.set('author', '');
+      params.set('yearx', '');
+      params.set('status', '');
+      params.set('title', term);
+      params.set('type', '');
+      params.set('order', 'title');
+      // Do not force every country filter: the site's form treats these as
+      // selected taxonomy filters and they can narrow results unexpectedly.
+      if (includeCountries) {
+        for (const country of ['china', 'jepang', 'korea', 'unknown']) {
+          params.append('country[]', country);
+        }
+      }
+      if (page > 1) params.set('paged', String(page));
+      return `${SITE}/advanced-search/?${params.toString()}`;
+    };
+
+    // Search the site's title field first without imposing country filters.
+    for (const url of [makeAdvancedUrl(false), makeAdvancedUrl(true)]) {
+      try {
+        const items = this.seriesItems(await this.fetchHtml(url, true));
+        if (items.length) return items.slice(0, PAGE_SIZE);
+      } catch {
+        // Try the next compatible search route.
+      }
     }
-    if (page > 1) params.set('paged', String(page));
 
-    // LiteNovel uses its own Advanced Search form; the generic WordPress
-    // ?s= endpoint does not return the site's novel archive correctly.
-    const advancedUrl = `${SITE}/advanced-search/?${params.toString()}`;
-    const advancedItems = this.seriesItems(
-      await this.fetchHtml(advancedUrl, true),
-    );
-    if (advancedItems.length) return advancedItems.slice(0, PAGE_SIZE);
-
-    // Keep the standard WordPress search as a compatibility fallback.
-    const fallbackUrl = `${SITE}/?s=${encodeURIComponent(term)}&paged=${page}`;
-    const fallbackItems = this.seriesItems(
-      await this.fetchHtml(fallbackUrl, true),
-    );
-    return fallbackItems.slice(0, PAGE_SIZE);
+    // WordPress's default search may exclude the custom "series" post type,
+    // so explicitly request it as a final fallback.
+    const fallbackUrl =
+      `${SITE}/?s=${encodeURIComponent(term)}&post_type=series&paged=${page}`;
+    try {
+      const fallbackItems = this.seriesItems(
+        await this.fetchHtml(fallbackUrl, true),
+      );
+      return fallbackItems.slice(0, PAGE_SIZE);
+    } catch {
+      return [];
+    }
   }
 
   async parseNovel(novelPath: string): Promise<Plugin.SourceNovel> {
