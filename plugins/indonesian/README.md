@@ -1,23 +1,29 @@
 # Indonesian source plugins
 
-This directory contains standalone Indonesian LNReader sources.
+This directory contains the standalone Indonesian LNReader source plugins maintained in this repository.
 
-| Plugin | Source |
-|---|---|
-| Archives Novel | https://archtranslation.com/ |
-| Baca Light Novel | https://bacalightnovel.co/ |
-| IndoWebNovel | https://indowebnovel.id/ |
-| Kaori Translation | https://kaoritranslation.blogspot.com/ |
-| MGNovel | https://web.mgnovel.id/ |
-| NovelGo | https://novelgo.id/ |
-| NovelGratis | https://novelgratis.com/ |
-| NovelID | https://novelid.org/ |
-| NovelRingan | https://novelringan.com/ |
-| RanahNovel | https://ranahnovel.com/ |
-| Soafp Translation | https://soafp.com/ |
-| Wattpad | https://www.wattpad.com/ |
-| WBNovel | https://wbnovel.com/ |
-| LiteNovel | https://litenovel.id/ |\n| Kaito Novel | https://zerokaito.blogspot.com/ |
-| Rui D | https://www.ruidrive.com/ |
+## Available extensions
 
-The 15 Indonesian sources from PlugNovIndo v3.0.0 are included alongside the existing Rui D source. Implementations include source-specific catalogue/search parsing, novel details, chapter lists, chapter extraction, response/error handling, and chapter HTML sanitization where supported. Some sites may require WebView challenge clearance or may change their markup; live availability must be verified in LNReader.
+| Extension | Source website | Plugin file |
+|:--|:--|:--|
+| Archives Novel | https://archtranslation.com/ | [archtranslation.ts](archtranslation.ts) |
+| Kaori Translation | https://kaoritranslation.blogspot.com/ | [kaoritranslation.ts](kaoritranslation.ts) |
+| LiteNovel | https://litenovel.id/ | [litenovel.ts](litenovel.ts) |
+| Rui D | https://www.ruidrive.com/ | [ruidrive.ts](ruidrive.ts) |
+| Zero Kaito | https://zerokaito.blogspot.com/ | [zerokaito.ts](zerokaito.ts) |
+
+**Total: 5 Indonesian extensions.**
+
+## Supported source features
+
+Depending on the individual website, plugins provide some or all of the following:
+
+- Browse popular or latest novel listings.
+- Search for novels.
+- Open novel details, descriptions, and metadata.
+- Load chapter lists.
+- Extract chapter content for reading in LNReader.
+- Handle website responses and common access challenges.
+
+Feature behavior is source-specific. Website redesigns, downtime, anti-bot checks, and content changes may temporarily affect an extension. The list above describes implementations in the repository; check the published manifest and test in LNReader to confirm current availability.
+
