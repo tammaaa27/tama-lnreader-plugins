@@ -192,12 +192,80 @@ const displayTitle = (value: string): string => {
   return title;
 };
 
+// Read chapters from the novel page itself (Next.js data, then plain links).
+const volumesFromPage = (html: string, slug: string): ApiVolume[] => {
+  let data = '';
+  const push = /self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g;
+  for (let m = push.exec(html); m; m = push.exec(html)) {
+    try {
+      data += JSON.parse(m[1]);
+    } catch {
+      // Skip a malformed chunk.
+    }
+  }
+
+  const arraysAfter = (key: RegExp): any[][] => {
+    const found: any[][] = [];
+    for (let m = key.exec(data); m; m = key.exec(data)) {
+      const start = m.index + m[0].length - 1;
+      let depth = 0;
+      let quoted = false;
+      for (let i = start; i < data.length; i++) {
+        const c = data[i];
+        if (quoted) {
+          if (c === '\\') i++;
+          else if (c === '"') quoted = false;
+        } else if (c === '"') quoted = true;
+        else if (c === '[') depth++;
+        else if (c === ']' && --depth === 0) {
+          try {
+            found.push(JSON.parse(data.slice(start, i + 1)));
+          } catch {
+            // Not plain JSON.
+          }
+          break;
+        }
+      }
+    }
+    return found;
+  };
+
+  for (const list of arraysAfter(/"[A-Za-z]*[Vv]olumes":\[/g)) {
+    if (list.some(v => v?.chapters?.some((c: any) => c?.slug))) return list;
+  }
+
+  const seen = new Set<string>();
+  const chapters: ApiChapter[] = [];
+  const add = (chapter: any) => {
+    if (!chapter?.slug || seen.has(chapter.slug)) return;
+    seen.add(chapter.slug);
+    chapters.push(chapter);
+  };
+  arraysAfter(/"[A-Za-z]*[Cc]hapters":\[/g).forEach(list => list.forEach(add));
+
+  if (!chapters.length) {
+    const $ = load(html);
+    $(`a[href*="/novel/${slug}/chapter/"]`).each((_, el) => {
+      const link = $(el);
+      const chapterSlug = (link.attr('href') || '')
+        .split('/chapter/')[1]
+        ?.split(/[?#/]/)[0];
+      add({
+        id: chapterSlug,
+        slug: chapterSlug,
+        title: link.text().trim() === 'Mulai baca' ? 'Bab pertama' : link.text().trim(),
+      });
+    });
+  }
+  return chapters.length ? [{ chapters }] : [];
+};
+
 class ArchivesNovelPlugin implements Plugin.PluginBase {
   id = 'archtranslation';
   name = 'Archives Novel';
   icon = 'archtranslation.png';
   site = `${SITE}/`;
-  version = '1.1.3';
+  version = '1.1.4';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
@@ -418,32 +486,57 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     );
   }
 
-  private async getNovelFromPage(slug: string): Promise<ApiNovel> {
-    const url = `${SITE}/novel/${slug}`;
-    const $ = load(
-      await this.fetchHtml(url, { notFoundCode: PluginError.NotFound }),
-    );
-    const title = $('h1').first().text().trim();
-    if (!title) {
-      throw createPluginError(PluginError.InvalidResponse, { url });
+  private async fetchPage(url: string): Promise<string> {
+    try {
+      return await this.fetchHtml(url);
+    } catch (error) {
+      // A real browser view may be accepted where a plain request is refused.
+      const html = await this.fetchViaWebview(url);
+      if (html) return html;
+      throw error;
     }
-    return {
-      id: slug,
-      slug,
-      title,
-      coverImage: $('meta[property="og:image"]').attr('content'),
-      synopsis: $('meta[name="description"]').attr('content'),
-    };
   }
 
   async parseNovel(novelPath: string): Promise<Plugin.SourceNovel> {
     const slug = novelPath.replace(/^novel\//, '').replace(/\/+$/, '');
-    // The catalog API can be refused (406); the public novel page still loads.
-    const catalog = await this.getCatalog().catch(() => [] as ApiNovel[]);
-    const novel =
-      catalog.find(item => item.slug === slug) ||
-      (await this.getNovelFromPage(slug));
-    const volumes = await this.getNovelVolumes(slug);
+    const problems: string[] = [];
+    const note = (step: string, error: unknown) => {
+      const e = error as { code?: string; status?: number; message?: string };
+      problems.push(`${step}: ${e?.status || ''} ${e?.code || e?.message || e}`);
+    };
+
+    let page = '';
+    const getPage = async () =>
+      page || (page = await this.fetchPage(`${SITE}/novel/${slug}`));
+
+    const catalog = await this.getCatalog().catch(error => {
+      note('katalog', error);
+      return [] as ApiNovel[];
+    });
+    let novel = catalog.find(item => item.slug === slug);
+    if (!novel) {
+      novel = { id: slug, slug, title: slug.replace(/-/g, ' ') };
+      try {
+        const $ = load(await getPage());
+        novel.title = $('h1').first().text().trim() || novel.title;
+        novel.coverImage = $('meta[property="og:image"]').attr('content');
+        novel.synopsis = $('meta[name="description"]').attr('content');
+      } catch (error) {
+        note('halaman', error);
+      }
+    }
+
+    let volumes: ApiVolume[] = [];
+    try {
+      volumes = await this.getNovelVolumes(slug);
+    } catch (error) {
+      note('daftar bab', error);
+      try {
+        volumes = volumesFromPage(await getPage(), slug);
+      } catch (pageError) {
+        note('halaman', pageError);
+      }
+    }
 
     const chapters: Plugin.ChapterItem[] = [];
     for (const volume of volumes) {
@@ -465,7 +558,10 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
       cover: this.coverUrl(novel),
       author: novel.author || undefined,
       artist: novel.artist || undefined,
-      summary: novel.synopsis || undefined,
+      summary:
+        [novel.synopsis, problems.length ? `[Debug] ${problems.join(' | ')}` : '']
+          .filter(Boolean)
+          .join('\n\n') || undefined,
       genres: (novel.genres || []).join(', ') || undefined,
       status: this.statusOf(novel),
       rating:
