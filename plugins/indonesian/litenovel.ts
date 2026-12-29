@@ -13,7 +13,7 @@ import {
 const SITE = 'https://litenovel.id';
 const PAGE_SIZE = 24;
 
-const collapse = (value: string) => value.replace(/\\s+/g, ' ').trim();
+const collapse = (value: string) => value.replace(/\s+/g, ' ').trim();
 
 const absoluteUrl = (value: string, base = SITE): string => {
   try {
@@ -24,12 +24,12 @@ const absoluteUrl = (value: string, base = SITE): string => {
 };
 
 const slugFromSeriesUrl = (value: string): string | undefined =>
-  value.match(/\\/series\\/([^/?#]+)\\/?(?:[?#]|$)/)?.[1];
+  value.match(/\/series\/([^/?#]+)\/?(?:[?#]|$)/)?.[1];
 
 const cleanTitle = (value: string): string =>
   collapse(value)
-    .replace(/\\s*[–—-]\\s*Litenovel.*$/i, '')
-    .replace(/\\s*Bahasa Indonesia\\s*$/i, '')
+    .replace(/\s*[–—-]\s*Litenovel.*$/i, '')
+    .replace(/\s*Bahasa Indonesia\s*$/i, '')
     .trim();
 
 const statusFrom = (value: string): string => {
@@ -62,14 +62,14 @@ const sanitizeContent = ($: ReturnType<typeof load>, content: any, baseUrl: stri
     for (const name of Object.keys(element.attribs || {})) {
       if (/^on/i.test(name)) node.removeAttr(name);
       if ((name === 'href' || name === 'src') &&
-          /^\\s*(javascript|vbscript):/i.test(node.attr(name) || '')) {
+          /^\s*(javascript|vbscript):/i.test(node.attr(name) || '')) {
         node.removeAttr(name);
       }
     }
   });
 
   return (content.html() || '')
-    .replace(/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\uFFFE\\uFFFF]/g, '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '')
     .trim();
 };
 
@@ -202,8 +202,8 @@ class LiteNovelPlugin implements Plugin.PluginBase {
         !label ||
         /^(previous|next|daftar isi|bookmark|home)$/i.test(label)
       ) return;
-      if (!/(chapter|bab|volume|vol\\.?|prolog|epilog|afterword|kata penutup|cerita pendek|side story|tamat)/i.test(label)) return;
-      if (!/^https:\\/\\/litenovel\\.id\\//.test(href)) return;
+      if (!/(chapter|bab|volume|vol\.?|prolog|epilog|afterword|kata penutup|cerita pendek|side story|tamat)/i.test(label)) return;
+      if (!/^https:\/\/litenovel\.id\//.test(href)) return;
       chapterMap.set(href, {
         name: cleanTitle(label),
         path: href.replace(SITE, ''),
