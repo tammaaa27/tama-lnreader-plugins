@@ -204,7 +204,7 @@ class SakuraNovel implements Plugin.PluginBase {
         // `article` also matches the theme sidebar, so it can resolve while
         // the challenge is still rendering; give the page time to settle.
         waitForSelector:
-          '#chapter-content, #chapter-reader, article, .entry-content, .series-synops',
+          '#chapter-content, #chapter-reader, .flexbox2-item, a[href*="/series/"], .series-title, .entry-content, .series-synops',
         timeoutMs: 45000,
         settleMs: 2500,
         userAgent: WEBVIEW_USER_AGENT,
