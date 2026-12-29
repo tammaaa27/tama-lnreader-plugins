@@ -250,9 +250,9 @@ class SakuraNovel implements Plugin.PluginBase {
         if (!href || !name) return;
         let path = href;
         try {
-          path = new URL(href, this.site).pathname.replace(/^\\/+/, '');
+          path = new URL(href, this.site).pathname.replace(/^\/+//, '');
         } catch {
-          path = href.replace(/^\\/+/, '');
+          path = href.replace(/^\/+//, '');
         }
         if (!novels.some(novel => novel.path === path)) novels.push({ name, path });
       });
