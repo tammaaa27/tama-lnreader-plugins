@@ -10,6 +10,33 @@ import {
   PluginError,
 } from '@libs/pluginError';
 
+const fetchChapterHtml = async (
+  url: string,
+  fetchHtml: () => Promise<string>,
+): Promise<string> => {
+  try {
+    return await fetchHtml();
+  } catch (error) {
+    const failure = error as { status?: number; code?: string };
+    if (
+      failure.status !== 406 &&
+      failure.code !== PluginError.Captcha &&
+      failure.code !== PluginError.Cloudflare
+    ) {
+      throw error;
+    }
+    const result = await fetchViaWebview(url, {
+      waitForSelector:
+        'body, #readerarea, .reader-content, .reading-content, .entry-content, article',
+      timeoutMs: 45000,
+      settleMs: 2500,
+    });
+    if (!result?.html) throw error;
+    assertNoChallenge(result.html, url, url);
+    return result.html;
+  }
+};
+
 const SITE = 'https://litenovel.id';
 const PAGE_SIZE = 24;
 
@@ -78,7 +105,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.6';
+  version = '1.0.7';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
@@ -377,7 +404,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
 
   async parseChapter(chapterPath: string): Promise<string> {
     const url = absoluteUrl(chapterPath);
-    const html = await this.fetchHtml(url);
+    const html = await fetchChapterHtml(url, () => this.fetchHtml(url));
     const $ = load(html);
 
     // Support LiteNovel reader wrappers used by older and newer WordPress themes.
