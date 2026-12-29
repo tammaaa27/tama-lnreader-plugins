@@ -1,6 +1,12 @@
 name: Plugin Live Check
 
 on:
+  push:
+    branches: [master]
+    paths:
+      - 'plugins/indonesian/litenovel.ts'
+      - 'scripts/live-check-plugin.js'
+      - '.github/workflows/plugin-live-check.yml'
   pull_request:
     branches: [master]
   workflow_dispatch:
