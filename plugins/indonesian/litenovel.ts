@@ -78,7 +78,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.0';
+  version = '1.0.1';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
@@ -171,9 +171,32 @@ class LiteNovelPlugin implements Plugin.PluginBase {
     const term = searchTerm.trim();
     if (!term) return [];
     const page = Math.max(1, pageNo || 1);
-    const url = `${SITE}/?s=${encodeURIComponent(term)}&paged=${page}`;
-    const items = this.seriesItems(await this.fetchHtml(url, true));
-    return items.slice(0, PAGE_SIZE);
+    const params = new URLSearchParams();
+    params.set('author', '');
+    params.set('yearx', '');
+    params.set('status', '');
+    params.set('title', term);
+    params.set('type', '');
+    params.set('order', 'title');
+    for (const country of ['china', 'jepang', 'korea', 'unknown']) {
+      params.append('country[]', country);
+    }
+    if (page > 1) params.set('paged', String(page));
+
+    // LiteNovel uses its own Advanced Search form; the generic WordPress
+    // ?s= endpoint does not return the site's novel archive correctly.
+    const advancedUrl = `${SITE}/advanced-search/?${params.toString()}`;
+    const advancedItems = this.seriesItems(
+      await this.fetchHtml(advancedUrl, true),
+    );
+    if (advancedItems.length) return advancedItems.slice(0, PAGE_SIZE);
+
+    // Keep the standard WordPress search as a compatibility fallback.
+    const fallbackUrl = `${SITE}/?s=${encodeURIComponent(term)}&paged=${page}`;
+    const fallbackItems = this.seriesItems(
+      await this.fetchHtml(fallbackUrl, true),
+    );
+    return fallbackItems.slice(0, PAGE_SIZE);
   }
 
   async parseNovel(novelPath: string): Promise<Plugin.SourceNovel> {
