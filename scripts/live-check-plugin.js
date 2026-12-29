@@ -277,6 +277,9 @@ async function runChecks(plugin) {
     if (!Array.isArray(results)) {
       searchStep.status = 'FAIL';
       searchStep.detail = 'Did not return an array';
+    } else if (results.length === 0) {
+      searchStep.status = 'FAIL';
+      searchStep.detail = `Returned no results for "${firstNovel.name}"`;
     } else {
       searchStep.status = 'PASS';
       searchStep.detail = `${results.length} results for "${firstNovel.name}"`;
