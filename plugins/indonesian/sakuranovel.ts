@@ -104,12 +104,6 @@ function pickProseBlock(
   return best;
 }
 
-// Cloudflare treats the app's default `; wv)` WebView UA more harshly than a
-// regular Chrome Android UA, so the hidden WebView presents the latter.
-const WEBVIEW_USER_AGENT =
-  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 ' +
-  '(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
-
 class SakuraNovel implements Plugin.PluginBase {
   id = 'sakura.id';
   name = 'SakuraNovel';
@@ -130,6 +124,7 @@ class SakuraNovel implements Plugin.PluginBase {
         typeof AbortController !== 'undefined' ? new AbortController() : null;
       timeout = controller ? setTimeout(() => controller.abort(), 4000) : null;
       const res = await fetchApi(url, {
+        credentials: 'include',
         headers: { Referer: this.site },
         ...(controller ? { signal: controller.signal } : {}),
       });
@@ -176,7 +171,9 @@ class SakuraNovel implements Plugin.PluginBase {
     options?: { search?: boolean; notFoundCode?: PluginErrorCode },
   ): Promise<string> {
     try {
-      const result = await fetchApi(url);
+      // SakuraNovel requires its first-party cookies for the consent/session state.
+      // Include them on cross-origin requests instead of fetch's same-origin default.
+      const result = await fetchApi(url, { credentials: 'include' });
       const body = await result.text();
       assertNoChallenge(body, url, result.url);
       checkResponse(result, options);
@@ -207,7 +204,6 @@ class SakuraNovel implements Plugin.PluginBase {
           '#chapter-content, #chapter-reader, .flexbox2-item, a[href*="/series/"], .series-title, .entry-content, .series-synops',
         timeoutMs: 45000,
         settleMs: 2500,
-        userAgent: WEBVIEW_USER_AGENT,
       });
       // The hidden WebView reports ok=false when the selector never matches
       // (e.g. the layout changed), yet still returns the fully loaded HTML.
