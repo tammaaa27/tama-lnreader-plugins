@@ -57,9 +57,22 @@ if [[ "$1" == "--all-branches" ]]; then
         exit 1
     fi
     git reset
-    # Copy plugins to legacy path (.js/src/plugins) for backward compatibility
+    # The per-branch manifest build runs with --only-new. Rebuild the final
+    # manifest from the complete compiled plugin tree so every branch's plugin
+    # is present in the published index (not just the last branch processed).
+    echo "Rebuilding the combined manifest from all compiled plugins..."
+    if [ -d ".js/src/plugins" ]; then
+        rm -rf .js/plugins
+        mkdir -p .js
+        cp -r .js/src/plugins .js/plugins
+    fi
+    npm run build:manifest
+    node scripts/download-plugin-icons.js
+
+    # Keep the legacy path used by older LNReader clients.
     echo "Copying .js/plugins -> .js/src/plugins"
     mkdir -p .js/src
+    rm -rf .js/src/plugins
     cp -r .js/plugins .js/src/plugins
     git add -f public/static .dist .js/src/plugins total.svg
     git commit -m "chore: Publish Plugins From All Branches"
