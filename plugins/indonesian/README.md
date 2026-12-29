@@ -21,4 +21,4 @@ This directory contains standalone Indonesian LNReader sources.
 | Kaito Novel | https://zerokaito.blogspot.com/ |
 | Rui D | https://www.ruidrive.com/ |
 
-The PlugNovIndo v3.0.0 source set is included alongside the existing Rui D source. Implementations include source-specific catalogue/search parsing, novel details, chapter lists, chapter extraction, response/error handling, and chapter HTML sanitization where supported. Some sites may require WebView challenge clearance or may change their markup; live availability must be verified in LNReader.
+The 15 Indonesian sources from PlugNovIndo v3.0.0 are included alongside the existing Rui D source. Implementations include source-specific catalogue/search parsing, novel details, chapter lists, chapter extraction, response/error handling, and chapter HTML sanitization where supported. Some sites may require WebView challenge clearance or may change their markup; live availability must be verified in LNReader.
