@@ -202,7 +202,9 @@ class LiteNovelPlugin implements Plugin.PluginBase {
         !label ||
         /^(previous|next|daftar isi|bookmark|home)$/i.test(label)
       ) return;
-      if (!/(chapter|bab|volume|vol\.?|prolog|epilog|afterword|kata penutup|cerita pendek|side story|tamat)/i.test(label)) return;
+      if (
+        !/(chapter|bab|volume|vol\.?|prolog|epilog|afterword|kata penutup|cerita pendek|side story|tamat)/i.test(label)
+      ) return;
       if (!/^https:\/\/litenovel\.id\//.test(href)) return;
       chapterMap.set(href, {
         name: cleanTitle(label),
