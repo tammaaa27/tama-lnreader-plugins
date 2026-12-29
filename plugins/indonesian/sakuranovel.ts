@@ -41,6 +41,22 @@ class SakuraNovel implements Plugin.PluginBase {
       });
     });
 
+    // SakuraNovel's current "Daftar Novel" page uses a plain alphabetical
+    // list of /series/ links instead of the older .flexbox2-item cards.
+    if (!novels.length) {
+      loadedCheerio('a[href*="/series/"]').each((i, el) => {
+        const anchor = loadedCheerio(el);
+        const href = anchor.attr('href');
+        const name = anchor.text().trim();
+        if (!href || !name) return;
+        const path = href.startsWith(this.site)
+          ? href.slice(this.site.length)
+          : href.replace(/^\\//, '');
+        if (!novels.some(novel => novel.path === path))
+          novels.push({ name, path });
+      });
+    }
+
     return novels;
   }
 
@@ -48,6 +64,15 @@ class SakuraNovel implements Plugin.PluginBase {
     page: number,
     { filters }: Plugin.PopularNovelsOptions<typeof this.filters>,
   ): Promise<Plugin.NovelItem[]> {
+    // Use the site's public alphabetical catalogue for the initial listing.
+    // The advanced-search form can return an empty result when opened without
+    // a submitted query on the current site layout.
+    if (page === 1) {
+      const catalogue = await fetchApi(`${this.site}daftar-novel/`);
+      const catalogueHtml = await catalogue.text();
+      return this.parseNovels(parseHTML(catalogueHtml));
+    }
+
     let link = `${this.site}advanced-search/page/${page}/?title&author&yearx`;
     link += `&status=${filters.status.value}`;
     link += `&type=${filters.type.value}`;
