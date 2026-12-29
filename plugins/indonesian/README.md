@@ -14,7 +14,6 @@ This directory contains standalone Indonesian LNReader sources.
 | NovelID | https://novelid.org/ |
 | NovelRingan | https://novelringan.com/ |
 | RanahNovel | https://ranahnovel.com/ |
-| SakuraNovel | https://sakuranovel.id/ |
 | Soafp Translation | https://soafp.com/ |
 | Wattpad | https://www.wattpad.com/ |
 | WBNovel | https://wbnovel.com/ |
