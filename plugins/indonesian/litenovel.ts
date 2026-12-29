@@ -44,7 +44,7 @@ const statusFrom = (value: string): string => {
 
 const sanitizeContent = ($: ReturnType<typeof load>, content: any, baseUrl: string): string => {
   content.find(
-    'script, style, noscript, iframe, form, button, .adsbygoogle, .sharedaddy, .jp-relatedposts, .navigation, .nav-links, .post-navigation',
+    'script, style, noscript, iframe, form, button, header, footer, nav, aside, .header, .footer, .sidebar, .widget-area, .comments-area, .comment-respond, .adsbygoogle, .sharedaddy, .jp-relatedposts, .navigation, .nav-links, .post-navigation, .advertisement, .ads, .cookie-notice',
   ).remove();
   content.find('[hidden]').remove();
 
@@ -78,7 +78,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.5';
+  version = '1.0.6';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
@@ -380,30 +380,44 @@ class LiteNovelPlugin implements Plugin.PluginBase {
     const html = await this.fetchHtml(url);
     const $ = load(html);
 
+    // Support LiteNovel reader wrappers used by older and newer WordPress themes.
     const selectors = [
-      '.reader-content',
-      '.reading-content',
-      '.chapter-content',
-      '.text-left',
-      '.entry-content',
-      'article',
+      '#readerarea', '#reader', '.reader-content', '.reading-content',
+      '.reader-area', '.reading-area', '.chapter-content', '.chapter-body',
+      '.chapter-text', '.text-content', '.text-left', '.post-content',
+      '.post-body', '.entry-content', '.content-area', '#content', '.content',
+      'article', 'main', 'body',
     ];
     let content: any;
     let bestLength = 0;
     for (const selector of selectors) {
       const candidate = $(selector).first();
-      const length = candidate.text().trim().length;
+      const length = collapse(candidate.text()).length;
       if (length > bestLength) {
         content = candidate;
         bestLength = length;
       }
     }
     if (!content || bestLength < 80) {
+      // Some themes expose chapter text as unwrapped paragraph nodes.
+      const paragraphs = $('p').filter((_: number, element: any) =>
+        collapse($(element).text()).length >= 20,
+      );
+      const paragraphText = collapse(paragraphs.text());
+      if (paragraphText.length >= 80) {
+        content = $('<div class="reader-content"></div>');
+        paragraphs.each((_: number, element: any) => content.append($(element).clone()));
+        $('body').append(content);
+        bestLength = paragraphText.length;
+      }
+    }
+    if (!content || bestLength < 80) {
       throw createPluginError(PluginError.EmptyContent, { url });
     }
-
     const result = sanitizeContent($, content, url);
-    if (!result) throw createPluginError(PluginError.EmptyContent, { url });
+    if (collapse(load(result).root().text()).length < 80) {
+      throw createPluginError(PluginError.EmptyContent, { url });
+    }
     return result;
   }
 
