@@ -78,7 +78,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.3';
+  version = '1.0.4';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
@@ -188,21 +188,31 @@ class LiteNovelPlugin implements Plugin.PluginBase {
     const page = Math.max(1, pageNo || 1);
     const offset = (page - 1) * PAGE_SIZE;
 
-    const advancedParams = new URLSearchParams();
-    advancedParams.set('title', term);
-    const advancedUrl = `${SITE}/advanced-search/?${advancedParams.toString()}`;
+    // The site's Advanced Search form submits these fields together.
+    // Omitting its country[] fields can cause the backend to return an empty
+    // result set even when the title exists.
+    const makeAdvancedUrl = (order: string, type = '') => {
+      const params = new URLSearchParams();
+      params.set('author', '');
+      params.append('country[]', 'china');
+      params.append('country[]', 'jepang');
+      params.append('country[]', 'korea');
+      params.append('country[]', 'unknown');
+      params.set('order', order);
+      params.set('status', '');
+      params.set('title', term);
+      params.set('type', type);
+      params.set('yearx', '');
+      return `${SITE}/advanced-search/?${params.toString()}`;
+    };
 
-    const countryParams = new URLSearchParams();
-    countryParams.set('title', term);
-    countryParams.append('country[]', 'jepang');
-    const advancedCountryUrl =
-      `${SITE}/advanced-search/?${countryParams.toString()}`;
-
-    // Try the exact title field used by LiteNovel's Advanced Search form.
-    // The country-specific variant is only a fallback; never require it.
+    // Try the form's full parameter set first, then common ordering/type
+    // variants before falling back to WordPress search.
     const urls = [
-      advancedUrl,
-      advancedCountryUrl,
+      makeAdvancedUrl('title'),
+      makeAdvancedUrl('popular'),
+      makeAdvancedUrl('latest'),
+      makeAdvancedUrl('title', 'Light Novel'),
       `${SITE}/?s=${encodeURIComponent(term)}&post_type=series`,
       `${SITE}/?s=${encodeURIComponent(term)}`,
     ];
