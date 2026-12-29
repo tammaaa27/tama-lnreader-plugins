@@ -197,7 +197,7 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
   name = 'Archives Novel';
   icon = 'archtranslation.png';
   site = `${SITE}/`;
-  version = '1.1.2';
+  version = '1.1.3';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
@@ -256,6 +256,11 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
         Accept: 'application/json, text/plain, */*',
         'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
         Referer: `${SITE}/`,
+        // The site's /api/ routes refuse requests that look cross-origin.
+        Origin: SITE,
+        'Sec-Fetch-Site': 'same-origin',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Dest': 'empty',
       },
     });
     const text = await response.text();
@@ -413,15 +418,31 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     );
   }
 
+  private async getNovelFromPage(slug: string): Promise<ApiNovel> {
+    const url = `${SITE}/novel/${slug}`;
+    const $ = load(
+      await this.fetchHtml(url, { notFoundCode: PluginError.NotFound }),
+    );
+    const title = $('h1').first().text().trim();
+    if (!title) {
+      throw createPluginError(PluginError.InvalidResponse, { url });
+    }
+    return {
+      id: slug,
+      slug,
+      title,
+      coverImage: $('meta[property="og:image"]').attr('content'),
+      synopsis: $('meta[name="description"]').attr('content'),
+    };
+  }
+
   async parseNovel(novelPath: string): Promise<Plugin.SourceNovel> {
     const slug = novelPath.replace(/^novel\//, '').replace(/\/+$/, '');
-    const catalog = await this.getCatalog();
-    const novel = catalog.find(item => item.slug === slug);
-    if (!novel) {
-      throw createPluginError(PluginError.NotFound, {
-        url: `${SITE}/novel/${slug}`,
-      });
-    }
+    // The catalog API can be refused (406); the public novel page still loads.
+    const catalog = await this.getCatalog().catch(() => [] as ApiNovel[]);
+    const novel =
+      catalog.find(item => item.slug === slug) ||
+      (await this.getNovelFromPage(slug));
     const volumes = await this.getNovelVolumes(slug);
 
     const chapters: Plugin.ChapterItem[] = [];
