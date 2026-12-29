@@ -78,7 +78,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.4';
+  version = '1.0.5';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
@@ -110,6 +110,44 @@ class LiteNovelPlugin implements Plugin.PluginBase {
       assertNoChallenge(result.html, url, url);
       return result.html;
     }
+  }
+
+  private restSeriesItems(payload: string): Plugin.NovelItem[] {
+    let records: any;
+    try {
+      records = JSON.parse(payload);
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(records)) return [];
+
+    const items = new Map<string, Plugin.NovelItem>();
+    for (const record of records) {
+      const rawUrl = record?.url || record?.link ||
+        (record?.slug ? `/series/${record.slug}/` : '');
+      const url = absoluteUrl(rawUrl);
+      const slug = slugFromSeriesUrl(url) || record?.slug;
+      if (!slug) continue;
+
+      const rawTitle = typeof record?.title === 'string'
+        ? record.title
+        : record?.title?.rendered || record?.name || '';
+      const name = cleanTitle(rawTitle);
+      if (!name) continue;
+
+      const media = record?._embedded?.['wp:featuredmedia']?.[0];
+      const cover = absoluteUrl(
+        media?.source_url || record?.featured_image || record?.cover || '',
+      );
+      if (!items.has(slug)) {
+        items.set(slug, {
+          name,
+          path: `/series/${slug}/`,
+          cover: cover || undefined,
+        });
+      }
+    }
+    return [...items.values()];
   }
 
   private seriesItems(html: string): Plugin.NovelItem[] {
@@ -206,19 +244,59 @@ class LiteNovelPlugin implements Plugin.PluginBase {
       return `${SITE}/advanced-search/?${params.toString()}`;
     };
 
-    // Try the form's full parameter set first, then common ordering/type
-    // variants before falling back to WordPress search.
+    // Try the site's Advanced Search form first.
     const urls = [
       makeAdvancedUrl('title'),
       makeAdvancedUrl('popular'),
       makeAdvancedUrl('latest'),
       makeAdvancedUrl('title', 'Light Novel'),
-      `${SITE}/?s=${encodeURIComponent(term)}&post_type=series`,
-      `${SITE}/?s=${encodeURIComponent(term)}`,
     ];
 
     let lastError: unknown;
     for (const url of urls) {
+      try {
+        const items = this.seriesItems(await this.fetchHtml(url, true));
+        if (items.length) return items.slice(offset, offset + PAGE_SIZE);
+      } catch (error) {
+        lastError = error;
+      }
+    }
+
+    // LiteNovel runs on WordPress. Its public REST endpoints provide a
+    // structured fallback when the theme's result-card markup changes.
+    const restParams = new URLSearchParams({
+      search: term,
+      per_page: String(PAGE_SIZE),
+      page: String(page),
+      _embed: '1',
+    });
+    const restUrls = [
+      `${SITE}/wp-json/wp/v2/search?${new URLSearchParams({
+        search: term,
+        type: 'post',
+        subtype: 'series',
+        per_page: String(PAGE_SIZE),
+        page: String(page),
+      }).toString()}`,
+      `${SITE}/wp-json/wp/v2/series?${restParams.toString()}`,
+      `${SITE}/?rest_route=/wp/v2/series&${restParams.toString()}`,
+    ];
+
+    for (const url of restUrls) {
+      try {
+        const items = this.restSeriesItems(await this.fetchHtml(url, true));
+        if (items.length) return items;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+
+    // Keep the standard WordPress search routes as the final fallback.
+    const wordpressUrls = [
+      `${SITE}/?s=${encodeURIComponent(term)}&post_type=series`,
+      `${SITE}/?s=${encodeURIComponent(term)}`,
+    ];
+    for (const url of wordpressUrls) {
       try {
         const items = this.seriesItems(await this.fetchHtml(url, true));
         if (items.length) return items.slice(offset, offset + PAGE_SIZE);
