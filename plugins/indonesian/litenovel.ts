@@ -78,7 +78,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.2';
+  version = '1.0.3';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
@@ -116,26 +116,44 @@ class LiteNovelPlugin implements Plugin.PluginBase {
     const $ = load(html);
     const items = new Map<string, Plugin.NovelItem>();
 
-    $('a[href*="/series/"]').each((_: number, element: any) => {
+    // LiteNovel's theme has used several card layouts. Find series links
+    // independently of the card class so a theme change does not blank search.
+    $('a[href]').each((_: number, element: any) => {
       const anchor = $(element);
       const href = absoluteUrl(anchor.attr('href') || '');
       const slug = slugFromSeriesUrl(href);
-      const name = cleanTitle(
-        anchor.attr('title') || anchor.find('img').attr('alt') ||
-        anchor.text() || '',
-      );
-      if (!slug || !name || name.toLowerCase() === 'series') return;
+      if (!slug) return;
 
-      const image = anchor.find('img').first();
-      const cover = absoluteUrl(
-        image.attr('data-src') || image.attr('data-lazy-src') ||
-        image.attr('src') || '',
+      const card = anchor.closest(
+        'article, .item, .bs, .bsx, .series-item, .book-item, .listupd, .utao, .swiper-slide',
       );
-      items.set(slug, {
-        name,
-        path: `/series/${slug}/`,
-        cover: cover || undefined,
-      });
+      const name = cleanTitle(
+        anchor.attr('title') ||
+        anchor.find('img').first().attr('alt') ||
+        anchor.find('h1, h2, h3, h4, .tt, .title').first().text() ||
+        card.find('h1, h2, h3, h4, .tt, .title').first().text() ||
+        anchor.text(),
+      );
+      if (!name || name.toLowerCase() === 'series') return;
+
+      const image = anchor.find('img').first().length
+        ? anchor.find('img').first()
+        : card.find('img').first();
+      const cover = absoluteUrl(
+        image.attr('data-src') ||
+        image.attr('data-lazy-src') ||
+        image.attr('data-original') ||
+        image.attr('src') ||
+        '',
+      );
+
+      if (!items.has(slug)) {
+        items.set(slug, {
+          name,
+          path: `/series/${slug}/`,
+          cover: cover || undefined,
+        });
+      }
     });
 
     return [...items.values()];
@@ -153,10 +171,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
     for (const url of urls) {
       try {
         const items = this.seriesItems(await this.fetchHtml(url));
-        if (items.length) {
-          const start = (page - 1) * PAGE_SIZE;
-          return items.slice(start, start + PAGE_SIZE);
-        }
+        if (items.length) return items.slice(0, PAGE_SIZE);
       } catch {
         // Try the next known archive route.
       }
@@ -168,50 +183,44 @@ class LiteNovelPlugin implements Plugin.PluginBase {
     searchTerm: string,
     pageNo: number,
   ): Promise<Plugin.NovelItem[]> {
-    const term = searchTerm.trim();
+    const term = collapse(searchTerm);
     if (!term) return [];
     const page = Math.max(1, pageNo || 1);
-    const makeAdvancedUrl = (includeCountries: boolean) => {
-      const params = new URLSearchParams();
-      params.set('author', '');
-      params.set('yearx', '');
-      params.set('status', '');
-      params.set('title', term);
-      params.set('type', '');
-      params.set('order', 'title');
-      // Do not force every country filter: the site's form treats these as
-      // selected taxonomy filters and they can narrow results unexpectedly.
-      if (includeCountries) {
-        for (const country of ['china', 'jepang', 'korea', 'unknown']) {
-          params.append('country[]', country);
-        }
-      }
-      if (page > 1) params.set('paged', String(page));
-      return `${SITE}/advanced-search/?${params.toString()}`;
-    };
+    const offset = (page - 1) * PAGE_SIZE;
 
-    // Search the site's title field first without imposing country filters.
-    for (const url of [makeAdvancedUrl(false), makeAdvancedUrl(true)]) {
+    const advancedParams = new URLSearchParams();
+    advancedParams.set('title', term);
+    const advancedUrl = `${SITE}/advanced-search/?${advancedParams.toString()}`;
+
+    const countryParams = new URLSearchParams();
+    countryParams.set('title', term);
+    countryParams.append('country[]', 'jepang');
+    const advancedCountryUrl =
+      `${SITE}/advanced-search/?${countryParams.toString()}`;
+
+    // Try the exact title field used by LiteNovel's Advanced Search form.
+    // The country-specific variant is only a fallback; never require it.
+    const urls = [
+      advancedUrl,
+      advancedCountryUrl,
+      `${SITE}/?s=${encodeURIComponent(term)}&post_type=series`,
+      `${SITE}/?s=${encodeURIComponent(term)}`,
+    ];
+
+    let lastError: unknown;
+    for (const url of urls) {
       try {
         const items = this.seriesItems(await this.fetchHtml(url, true));
-        if (items.length) return items.slice(0, PAGE_SIZE);
-      } catch {
-        // Try the next compatible search route.
+        if (items.length) return items.slice(offset, offset + PAGE_SIZE);
+      } catch (error) {
+        lastError = error;
       }
     }
 
-    // WordPress's default search may exclude the custom "series" post type,
-    // so explicitly request it as a final fallback.
-    const fallbackUrl =
-      `${SITE}/?s=${encodeURIComponent(term)}&post_type=series&paged=${page}`;
-    try {
-      const fallbackItems = this.seriesItems(
-        await this.fetchHtml(fallbackUrl, true),
-      );
-      return fallbackItems.slice(0, PAGE_SIZE);
-    } catch {
-      return [];
-    }
+    // If every endpoint failed, surface the network/challenge error instead
+    // of silently presenting it as a normal "no results" response.
+    if (lastError) throw lastError;
+    return [];
   }
 
   async parseNovel(novelPath: string): Promise<Plugin.SourceNovel> {
