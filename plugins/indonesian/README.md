@@ -1,15 +1,24 @@
 # Indonesian source plugins
 
-This directory contains independent LNReader source plugins.
+This directory contains standalone Indonesian LNReader sources.
 
 | Plugin | Source |
 |---|---|
 | Archives Novel | https://archtranslation.com/ |
-| SakuraNovel | https://sakuranovel.id/ |
-| Rui D | https://www.ruidrive.com/ |
+| Baca Light Novel | https://bacalightnovel.co/ |
+| IndoWebNovel | https://indowebnovel.id/ |
 | Kaori Translation | https://kaoritranslation.blogspot.com/ |
-| Zero Kaito | https://zerokaito.blogspot.com/ |
+| MGNovel | https://web.mgnovel.id/ |
+| NovelGo | https://novelgo.id/ |
+| NovelGratis | https://novelgratis.com/ |
+| NovelID | https://novelid.org/ |
+| NovelRingan | https://novelringan.com/ |
+| RanahNovel | https://ranahnovel.com/ |
+| SakuraNovel | https://sakuranovel.id/ |
+| Soafp Translation | https://soafp.com/ |
+| Wattpad | https://www.wattpad.com/ |
+| WBNovel | https://wbnovel.com/ |
+| Kaito Novel | https://zerokaito.blogspot.com/ |
+| Rui D | https://www.ruidrive.com/ |
 
-Each source has its own plugin ID and implementation. The current releases include standalone chapter sanitization and a WebView fallback for rejected chapter HTML requests. Blogger-based sources use Blogger feeds to build their catalogues and chapter lists. Archives Novel uses its novel API and chapter reader. SakuraNovel supports catalogue search, filters, novel details, chapter lists, and chapter-content extraction.
-
-Rui D publishes both online-reading entries and PDF/illustration posts; the plugin should be tested against representative online titles before being considered fully verified.
+The PlugNovIndo v3.0.0 source set is included alongside the existing Rui D source. Implementations include source-specific catalogue/search parsing, novel details, chapter lists, chapter extraction, response/error handling, and chapter HTML sanitization where supported. Some sites may require WebView challenge clearance or may change their markup; live availability must be verified in LNReader.
