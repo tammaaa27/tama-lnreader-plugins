@@ -48,10 +48,12 @@ jobs:
 
       - name: Determine Targets
         id: targets
-        if: github.event_name == 'workflow_dispatch' || steps.changed-files.outputs.any_changed == 'true'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || steps.changed-files.outputs.any_changed == 'true'
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "files=${{ inputs.plugin_path }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            echo "files=plugins/indonesian/litenovel.ts" >> "$GITHUB_OUTPUT"
           else
             echo "files=${{ steps.changed-files.outputs.all_changed_files }}" >> "$GITHUB_OUTPUT"
           fi
