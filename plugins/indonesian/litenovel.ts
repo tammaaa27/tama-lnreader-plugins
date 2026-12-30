@@ -3,7 +3,7 @@ import { fetchApi, fetchViaWebview } from '@libs/fetch';
 
 import { Plugin } from '@/types/plugin';
 import { NovelStatus } from '@libs/novelStatus';
-import { FilterTypes } from '@libs/filterInputs';
+import { FilterTypes, Filters } from '@libs/filterInputs';
 import {
   assertNoChallenge,
   checkResponse,
@@ -607,7 +607,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
         ...GENRES.map(genre => ({ label: genre.label, value: genre.slug })),
       ],
     },
-  } satisfies Plugin.Filters;
+  } satisfies Filters;
 }
 
 export default new LiteNovelPlugin();
