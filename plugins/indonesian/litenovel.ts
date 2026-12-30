@@ -17,14 +17,21 @@ const fetchChapterHtml = async (
   try {
     return await fetchHtml();
   } catch (error) {
-    const failure = error as { status?: number; code?: string };
-    if (
-      failure.status !== 406 &&
-      failure.code !== PluginError.Captcha &&
-      failure.code !== PluginError.Cloudflare
-    ) {
-      throw error;
-    }
+    const failure = error as {
+      status?: number;
+      code?: string;
+      message?: string;
+      response?: { status?: number };
+    };
+    const status = failure.status ?? failure.response?.status;
+    const message = String(failure.message || '');
+    const shouldUseWebview =
+      status === 400 ||
+      status === 406 ||
+      failure.code === PluginError.Captcha ||
+      failure.code === PluginError.Cloudflare ||
+      /Could not reach site\\s*\\((?:400|406)\\)/i.test(message);
+    if (!shouldUseWebview) throw error;
     const result = await fetchViaWebview(url, {
       waitForSelector:
         'body, #readerarea, .reader-content, .reading-content, .entry-content, article',
@@ -116,14 +123,23 @@ class LiteNovelPlugin implements Plugin.PluginBase {
       checkResponse(response, { search });
       return html;
     } catch (error) {
-      const failure = error as { code?: string; status?: number };
-      // The site may reject native requests with 400/406 while WebView can load it.
-      if (
-        failure.status !== 400 &&
-        failure.status !== 406 &&
-        failure.code !== PluginError.Captcha &&
-        failure.code !== PluginError.Cloudflare
-      ) throw error;
+      const failure = error as {
+        code?: string;
+        status?: number;
+        message?: string;
+        response?: { status?: number };
+      };
+      // Some LNReader runtimes wrap the HTTP status in the message rather
+      // than preserving error.status. Detect both forms before giving up.
+      const status = failure.status ?? failure.response?.status;
+      const message = String(failure.message || '');
+      const shouldUseWebview =
+        status === 400 ||
+        status === 406 ||
+        failure.code === PluginError.Captcha ||
+        failure.code === PluginError.Cloudflare ||
+        /Could not reach site\\s*\\((?:400|406)\\)/i.test(message);
+      if (!shouldUseWebview) throw error;
       const result = await fetchViaWebview(url, {
         waitForSelector: 'body, .series-content, .entry-content, #readerarea, .reader-content, article',
         timeoutMs: 45000,
