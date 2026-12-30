@@ -44,10 +44,14 @@ class SakuraNovel implements Plugin.PluginBase {
         if (!needsWebview) throw error;
       }
 
+      // Do not wait for "body": Cloudflare's challenge page has a body
+      // immediately, so the WebView fetch can return before verification
+      // finishes. Wait for SakuraNovel's actual page content instead.
       const result = await fetchViaWebview(url, {
-        waitForSelector: 'body, .bsx, .flexbox2-item, .listupd, .series-title',
-        timeoutMs: 45000,
-        settleMs: 2500,
+        waitForSelector:
+          '.bsx, .flexbox2-item, .listupd .bs, .series-title, .series-thumb, .series-flexright',
+        timeoutMs: 90000,
+        settleMs: 5000,
       });
       if (!result?.html) throw error;
       assertNoChallenge(result.html, url, url);
