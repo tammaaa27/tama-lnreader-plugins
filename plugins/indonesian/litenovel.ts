@@ -31,7 +31,7 @@ const fetchChapterHtml = async (
       status === 406 ||
       failure.code === PluginError.Captcha ||
       failure.code === PluginError.Cloudflare ||
-      /Could not reach site\\s*\\((?:400|406)\\)/i.test(message);
+      /Could not reach site\s*\((?:400|406)\)/i.test(message);
     if (!shouldUseWebview) throw error;
     const result = await fetchViaWebview(url, {
       waitForSelector:
@@ -250,7 +250,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
         status === 406 ||
         failure.code === PluginError.Captcha ||
         failure.code === PluginError.Cloudflare ||
-        /Could not reach site\\s*\\((?:400|406)\\)/i.test(message);
+        /Could not reach site\s*\((?:400|406)\)/i.test(message);
       if (!shouldUseWebview) throw error;
       const result = await fetchViaWebview(url, {
         waitForSelector: 'body, .series-content, .entry-content, #readerarea, .reader-content, article',
