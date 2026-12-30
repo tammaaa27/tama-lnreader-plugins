@@ -4,7 +4,7 @@ on:
   push:
     branches: [master]
     paths:
-      - 'plugins/indonesian/litenovel.ts'
+      - 'plugins/**/*.ts'
       - 'scripts/live-check-plugin.js'
       - '.github/workflows/plugin-live-check.yml'
   pull_request:
@@ -53,7 +53,17 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "files=${{ inputs.plugin_path }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "push" ]; then
-            echo "files=plugins/indonesian/litenovel.ts" >> "$GITHUB_OUTPUT"
+            changed=$(git diff --name-only --diff-filter=ACMRT HEAD^ HEAD -- 'plugins/**/*.ts')
+            existing=""
+            for file in $changed; do
+              case "$file" in
+                plugins/multisrc/*|*.broken.ts|*\[*\]*.ts) continue ;;
+              esac
+              if [ -f "$file" ]; then
+                existing="$existing $file"
+              fi
+            done
+            echo "files=$existing" >> "$GITHUB_OUTPUT"
           else
             echo "files=${{ steps.changed-files.outputs.all_changed_files }}" >> "$GITHUB_OUTPUT"
           fi
