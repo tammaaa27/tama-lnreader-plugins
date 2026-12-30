@@ -251,14 +251,13 @@ class CSNovelPlugin implements Plugin.PluginBase {
       throw createPluginError(PluginError.EmptyContent, { url });
     }
 
+    // LNReader sanitizes chapter HTML and removes iframe elements, so use
+    // a same-WebView navigation to Google's built-in PDF preview instead.
     const pdfViewer = driveId
-      ? '<div style="width:100%;height:80vh;min-height:600px;margin:0 0 16px 0;"><iframe title="CSNovel PDF reader" src="https://drive.google.com/file/d/' +
+      ? '<div style="padding:16px;border:1px solid #888;border-radius:12px;text-align:center;"><p><strong>PDF siap dibaca</strong></p><p>Tekan tombol di bawah untuk membuka pratinjau PDF di dalam LNReader tanpa mengunduh file.</p><p><a href="https://drive.google.com/file/d/' +
         driveId +
-        '/preview" style="width:100%;height:100%;border:0;" allow="autoplay" allowfullscreen></iframe></div><p style="text-align:center;"><a href="https://drive.google.com/file/d/' +
-        driveId +
-        '/preview" target="_blank" rel="noopener noreferrer">Buka pratinjau PDF jika tidak tampil</a></p>'
+        '/preview" target="_self" rel="noopener noreferrer">Baca PDF sekarang</a></p></div>'
       : '<p>Pratinjau PDF otomatis tidak tersedia untuk postingan ini. Buka postingan asli untuk melihat pilihan file.</p>';
-
     return pdfViewer + postContent;
   }
 
