@@ -25,38 +25,40 @@ class SakuraNovel implements Plugin.PluginBase {
   version = '1.0.2';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
+    // Use the WebView-backed Chromium session first so SakuraNovel requests
+    // can reuse the Cloudflare clearance cookie accepted in LNReader WebView.
+    // A normal fetchApi request may use a separate cookie context and return
+    // a challenge page with HTTP 200, which looks like an empty search result.
     try {
-      const response = await fetchApi(url);
-      checkResponse(response, { search: isSearch });
-      const html = await response.text();
-      assertNoChallenge(html, url, url);
-      return html;
-    } catch (error) {
-      const failure = error as { status?: number; code?: string };
-      const needsWebview =
-        failure.status === 403 ||
-        failure.status === 406 ||
-        failure.code === PluginError.Cloudflare ||
-        failure.code === PluginError.Captcha;
-
-      if (!needsWebview || isPluginError(error)) {
-        // PluginError challenge responses are retried in WebView below.
-        if (!needsWebview) throw error;
-      }
-
-      // SakuraNovel's Cloudflare interstitial may not expose the novel-card
-      // selectors until verification completes. Waiting for those selectors
-      // causes fetchViaWebview itself to time out, so wait for document body
-      // and allow the page time to finish its redirect/verification scripts.
-      const result = await fetchViaWebview(url, {
+      const webviewResult = await fetchViaWebview(url, {
         waitForSelector: 'body',
         timeoutMs: 90000,
-        settleMs: 15000,
+        settleMs: 5000,
       });
-      if (!result?.html) throw error;
-      assertNoChallenge(result.html, url, url);
-      return result.html;
+
+      if (webviewResult?.html) {
+        assertNoChallenge(webviewResult.html, url, url);
+        return webviewResult.html;
+      }
+    } catch (error) {
+      // Try the regular request as a fallback; preserve the WebView error
+      // only if the regular request also cannot provide usable HTML.
+      try {
+        const response = await fetchApi(url);
+        checkResponse(response, { search: isSearch });
+        const html = await response.text();
+        assertNoChallenge(html, url, url);
+        return html;
+      } catch {
+        throw error;
+      }
     }
+
+    const response = await fetchApi(url);
+    checkResponse(response, { search: isSearch });
+    const html = await response.text();
+    assertNoChallenge(html, url, url);
+    return html;
   }
 
   parseNovels(loadedCheerio: CheerioAPI) {
