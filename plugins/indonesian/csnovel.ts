@@ -104,7 +104,7 @@ class CSNovelPlugin implements Plugin.PluginBase {
   name = 'CSNovel';
   icon = 'csnovel.png';
   site = SITE + '/';
-  version = '1.0.1';
+  version = '1.0.2';
 
   private async request(url: string, search = false): Promise<string> {
     let lastError: unknown;
@@ -217,7 +217,7 @@ class CSNovelPlugin implements Plugin.PluginBase {
       info: published ? [{ label: 'Published', value: published }] : [],
       chapters: [
         {
-          name: 'Buka postingan / Download PDF',
+          name: 'Baca PDF (dalam aplikasi)',
           path: novelPath,
           chapterNumber: 1,
           releaseTime: published || undefined,
@@ -233,12 +233,33 @@ class CSNovelPlugin implements Plugin.PluginBase {
     if (!body.length) {
       throw createPluginError(PluginError.ChapterNotFound, { url });
     }
+    // CSNovel posts host complete novels as PDF files. Prefer Google Drive's
+    // embedded preview so LNReader can display the book without downloading it.
+    const driveLink = body
+      .find('a[href*="drive.google.com/file/d/"]')
+      .map((_: number, el: any) => $(el).attr('href') || '')
+      .get()
+      .find((href: string) => /drive\\.google\\.com\\/file\\/d\\/([^/?#]+)/i.test(href));
+    const driveId = driveLink?.match(/drive\\.google\\.com\\/file\\/d\\/([^/?#]+)/i)?.[1];
+
+    // Remove the site's download/mirror list from the reader content; the
+    // selected Google Drive file is rendered inline below instead.
+    body.find('a[href*="drive.google.com/file/d/"], a[href*="mediafire.com"], a[href*="mega.nz"]').remove();
     stripUnsafe($, body, url);
-    const result = body.html()?.trim() || '';
-    if (!result) {
+    const postContent = body.html()?.trim() || '';
+    if (!postContent && !driveId) {
       throw createPluginError(PluginError.EmptyContent, { url });
     }
-    return result;
+
+    const pdfViewer = driveId
+      ? '<div style="width:100%;height:80vh;min-height:600px;margin:0 0 16px 0;"><iframe title="CSNovel PDF reader" src="https://drive.google.com/file/d/' +
+        driveId +
+        '/preview" style="width:100%;height:100%;border:0;" allow="autoplay" allowfullscreen></iframe></div><p style="text-align:center;"><a href="https://drive.google.com/file/d/' +
+        driveId +
+        '/preview" target="_blank" rel="noopener noreferrer">Buka pratinjau PDF jika tidak tampil</a></p>'
+      : '<p>Pratinjau PDF otomatis tidak tersedia untuk postingan ini. Buka postingan asli untuk melihat pilihan file.</p>';
+
+    return pdfViewer + postContent;
   }
 
   resolveUrl = (path: string): string => absoluteUrl(path);
