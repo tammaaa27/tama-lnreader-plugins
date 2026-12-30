@@ -457,30 +457,37 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
   ): Promise<Plugin.NovelItem[]> {
     const term = collapse(searchTerm);
     if (!term) return [];
-    const tokens = deaccent(term.toLowerCase()).split(/\s+/).filter(Boolean);
-    const offset = (pageNo - 1) * LIST_PAGE;
+    const tokens = deaccent(term.toLowerCase()).split(/\\s+/).filter(Boolean);
+    const offset = (Math.max(1, pageNo) - 1) * LIST_PAGE;
 
-    // Blogger's own search is fast and correct for most titles.
+    // Blogger search can match a synopsis or alternate title rather than the
+    // series label. Keep those results, but rank direct title matches first.
     const entries = await this.fetchFeedPage(
       `${SITE}/feeds/posts/default?q=${encodeURIComponent(term)}` +
         `&alt=json&max-results=150&fields=${FEED_FIELDS}`,
       true,
     ).catch(() => [] as FeedEntry[]);
-    // Blogger's own search looks at titles and text, so it still finds a
-    // series whose label differs from the searched title ("Yahari" -> the
-    // "Oregairu" label), which is why its hits are kept as a second choice.
-    const items = this.seriesFromEntries(entries);
-    const hits = items.filter(item => this.matches(item.name, tokens));
-    if (hits.length) return hits.slice(offset, offset + LIST_PAGE);
-    if (items.length) return items.slice(offset, offset + LIST_PAGE);
+    const remoteItems = this.seriesFromEntries(entries);
 
-    // No literal hit: Blogger's q= cannot see diacritics ("Doraku" vs
-    // "Dōraku"), so fall back to the q= index and compare labels locally.
+    // The q= index also provides a local fallback for accent-insensitive and
+    // partial-title searches that Blogger's literal query misses.
     while (!catalogue.queryDone) await this.scanQuery();
-    return this.listed()
-      .filter(series => this.matches(series.label, tokens))
-      .slice(offset, offset + LIST_PAGE)
-      .map(seriesItem);
+    const localItems = this.listed().map(seriesItem);
+
+    const combined = new Map<string, Plugin.NovelItem>();
+    for (const item of [...remoteItems, ...localItems]) {
+      if (!item.path || combined.has(item.path)) continue;
+      combined.set(item.path, item);
+    }
+
+    const direct = [...combined.values()].filter(item =>
+      this.matches(item.name, tokens),
+    );
+    const directPaths = new Set(direct.map(item => item.path));
+    const alternateTitleHits = remoteItems.filter(
+      item => !directPaths.has(item.path),
+    );
+    return [...direct, ...alternateTitleHits].slice(offset, offset + LIST_PAGE);
   }
 
   // Chapter posts sometimes live under a volume label while the index post
