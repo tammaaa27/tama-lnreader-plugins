@@ -63,8 +63,8 @@ The following Indonesian sources currently have standalone plugin implementation
 | Extension | Source website | Plugin source |
 |:--|:--|:--|
 | Archives Novel | [archtranslation.com](https://archtranslation.com/) | [archtranslation.ts](plugins/indonesian/archtranslation.ts) |
+| CSNovel | [csnovel.blogspot.com](https://csnovel.blogspot.com/) | [csnovel.ts](plugins/indonesian/csnovel.ts) |
 | Kaori Translation | [kaoritranslation.blogspot.com](https://kaoritranslation.blogspot.com/) | [kaoritranslation.ts](plugins/indonesian/kaoritranslation.ts) |
-| LiteNovel | [litenovel.id](https://litenovel.id/) | [litenovel.ts](plugins/indonesian/litenovel.ts) |
 | Rui D | [ruidrive.com](https://www.ruidrive.com/) | [ruidrive.ts](plugins/indonesian/ruidrive.ts) |
 | Zero Kaito | [zerokaito.blogspot.com](https://zerokaito.blogspot.com/) | [zerokaito.ts](plugins/indonesian/zerokaito.ts) |
 
