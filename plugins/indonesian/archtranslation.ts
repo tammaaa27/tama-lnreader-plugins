@@ -558,10 +558,9 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
       cover: this.coverUrl(novel),
       author: novel.author || undefined,
       artist: novel.artist || undefined,
-      summary:
-        [novel.synopsis, problems.length ? `[Debug] ${problems.join(' | ')}` : '']
-          .filter(Boolean)
-          .join('\n\n') || undefined,
+      // Keep request failures out of the reader-facing synopsis.
+      // Chapter retrieval errors should not be appended to the novel description.
+      summary: novel.synopsis || undefined,
       genres: (novel.genres || []).join(', ') || undefined,
       status: this.statusOf(novel),
       rating:
