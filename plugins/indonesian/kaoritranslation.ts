@@ -480,14 +480,20 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
       combined.set(item.path, item);
     }
 
-    const direct = [...combined.values()].filter(item =>
-      this.matches(item.name, tokens),
-    );
-    const directPaths = new Set(direct.map(item => item.path));
-    const alternateTitleHits = remoteItems.filter(
-      item => !directPaths.has(item.path),
-    );
-    return [...direct, ...alternateTitleHits].slice(offset, offset + LIST_PAGE);
+    const ranked = [...combined.values()]
+      .map(item => {
+        const name = deaccent(collapse(item.name).toLowerCase());
+        const query = deaccent(term.toLowerCase());
+        const exact = name === query;
+        const prefix = name.startsWith(query);
+        const contains = name.includes(query);
+        const allTokens = this.matches(item.name, tokens);
+        const score = exact ? 100 : prefix ? 80 : contains ? 60 : allTokens ? 40 : 0;
+        return { item, score };
+      })
+      .filter(result => result.score > 0)
+      .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
+    return ranked.slice(offset, offset + LIST_PAGE).map(result => result.item);
   }
 
   // Chapter posts sometimes live under a volume label while the index post
