@@ -3,6 +3,7 @@ import { fetchApi, fetchViaWebview } from '@libs/fetch';
 
 import { Plugin } from '@/types/plugin';
 import { NovelStatus } from '@libs/novelStatus';
+import { FilterTypes } from '@libs/filterInputs';
 import {
   assertNoChallenge,
   checkResponse,
@@ -46,6 +47,117 @@ const fetchChapterHtml = async (
 
 const SITE = 'https://litenovel.id';
 const PAGE_SIZE = 24;
+
+const GENRES = [
+  {
+    "label": "Action",
+    "slug": "action"
+  },
+  {
+    "label": "Adult",
+    "slug": "adult"
+  },
+  {
+    "label": "Adventure",
+    "slug": "adventure"
+  },
+  {
+    "label": "Comedy",
+    "slug": "comedy"
+  },
+  {
+    "label": "Drama",
+    "slug": "drama"
+  },
+  {
+    "label": "Ecchi",
+    "slug": "ecchi"
+  },
+  {
+    "label": "Fantasy",
+    "slug": "fantasy"
+  },
+  {
+    "label": "Gender Bender",
+    "slug": "gender-bender"
+  },
+  {
+    "label": "Harem",
+    "slug": "harem"
+  },
+  {
+    "label": "Historical",
+    "slug": "historical"
+  },
+  {
+    "label": "Horror",
+    "slug": "horror"
+  },
+  {
+    "label": "Josei",
+    "slug": "josei"
+  },
+  {
+    "label": "Martial Arts",
+    "slug": "martial-arts"
+  },
+  {
+    "label": "Mature",
+    "slug": "mature"
+  },
+  {
+    "label": "Mecha",
+    "slug": "mecha"
+  },
+  {
+    "label": "Mystery",
+    "slug": "mystery"
+  },
+  {
+    "label": "Psychological",
+    "slug": "psychological"
+  },
+  {
+    "label": "Romance",
+    "slug": "romance"
+  },
+  {
+    "label": "School Life",
+    "slug": "school-life"
+  },
+  {
+    "label": "Sci-fi",
+    "slug": "sci-fi"
+  },
+  {
+    "label": "Seinen",
+    "slug": "seinen"
+  },
+  {
+    "label": "Shoujo",
+    "slug": "shoujo"
+  },
+  {
+    "label": "Shounen",
+    "slug": "shounen"
+  },
+  {
+    "label": "Slice of Life",
+    "slug": "slice-of-life"
+  },
+  {
+    "label": "Supernatural",
+    "slug": "supernatural"
+  },
+  {
+    "label": "Tragedy",
+    "slug": "tragedy"
+  },
+  {
+    "label": "Yuri",
+    "slug": "yuri"
+  }
+];
 
 const collapse = (value: string) => value.replace(/\s+/g, ' ').trim();
 
@@ -112,7 +224,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.9';
+  version = '1.1.0';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
@@ -237,12 +349,21 @@ class LiteNovelPlugin implements Plugin.PluginBase {
 
   async popularNovels(
     pageNo: number,
-    _options: Plugin.PopularNovelsOptions,
+    options: Plugin.PopularNovelsOptions<typeof this.filters>,
   ): Promise<Plugin.NovelItem[]> {
     const page = Math.max(1, pageNo || 1);
-    const urls = page === 1
-      ? [SITE + '/', SITE + '/series/']
-      : [`${SITE}/series/page/${page}/`, `${SITE}/page/${page}/`];
+    const selectedGenre = String(options?.filters?.genre?.value || '').trim();
+    const genre = selectedGenre
+      ? GENRES.find(item => item.slug === selectedGenre || item.label.toLowerCase() === selectedGenre.toLowerCase())
+      : undefined;
+    const urls = genre
+      ? [
+          `${SITE}/genre/${genre.slug}/${page > 1 ? `page/${page}/` : ''}`,
+          `${SITE}/genre/${genre.slug}/page/${page}/`,
+        ]
+      : page === 1
+        ? [SITE + '/', SITE + '/series/']
+        : [`${SITE}/series/page/${page}/`, `${SITE}/page/${page}/`];
 
     let lastError: unknown;
     for (const url of urls) {
@@ -334,6 +455,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
     const wordpressUrls = [
       `${SITE}/?s=${encodeURIComponent(term)}&post_type=series`,
       `${SITE}/?s=${encodeURIComponent(term)}`,
+      `${SITE}/search/${encodeURIComponent(term)}/`,
     ];
     for (const url of wordpressUrls) {
       try {
@@ -398,8 +520,20 @@ class LiteNovelPlugin implements Plugin.PluginBase {
       $('.series-cover img, .book-cover img, .thumb img').first().attr('src') || '',
       url,
     );
-    const summaryNode = $('.series-synopsis, .summary, .description, .series-content .synopsis').first();
-    const summary = collapse(summaryNode.text());
+    const summaryNode = $('.series-synopsis, .summary, .description, .series-content .synopsis, .entry-content .description').first();
+    const summary = collapse(
+      summaryNode.text() ||
+      $('meta[name="description"]').attr('content') ||
+      $('meta[property="og:description"]').attr('content') || '',
+    );
+    const genreNames = new Set<string>();
+    $('a[href*="/genre/"], .genre a, .genres a, .manga-genres a').each((_: number, element: any) => {
+      const anchor = $(element);
+      const label = collapse(anchor.text());
+      if (label) genreNames.add(label);
+    });
+    const genreText = [...genreNames].join(', ') ||
+      getMeta('Genre') || getMeta('Genres') || getMeta('Tags');
 
     return {
       path: novelPath,
@@ -407,7 +541,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
       cover: cover || undefined,
       author: getMeta('Author') || getMeta('Penulis') || undefined,
       artist: getMeta('Artist') || getMeta('Illustrator') || undefined,
-      genres: getMeta('Tags') || getMeta('Genre') || undefined,
+      genres: genreText || undefined,
       status: statusFrom(getMeta('Status')),
       summary: summary || undefined,
       chapters,
@@ -462,6 +596,18 @@ class LiteNovelPlugin implements Plugin.PluginBase {
 
   resolveUrl = (path: string): string =>
     path.startsWith('http') ? path : absoluteUrl(path);
+
+  filters = {
+    genre: {
+      label: 'Genre',
+      value: '',
+      type: FilterTypes.Picker,
+      options: [
+        { label: 'Semua Genre', value: '' },
+        ...GENRES.map(genre => ({ label: genre.label, value: genre.slug })),
+      ],
+    },
+  } satisfies Plugin.Filters;
 }
 
 export default new LiteNovelPlugin();
