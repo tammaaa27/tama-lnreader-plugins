@@ -769,7 +769,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
         `q=${encodeURIComponent(term)}&alt=json&max-results=150&start-index=1&fields=${FEED_FIELDS}`,
       ),
       true,
-    );
+    ).catch(() => [] as FeedEntry[]);
     const remoteItems = this.seriesItems(entries);
 
     // Build the complete source index as a fallback. This catches diacritics,
