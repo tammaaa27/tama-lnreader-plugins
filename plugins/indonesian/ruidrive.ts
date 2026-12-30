@@ -707,17 +707,57 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
     searchTerm: string,
     pageNo: number,
   ): Promise<Plugin.NovelItem[]> {
-    const term = searchTerm.trim();
+    const term = searchTerm.trim().replace(/\\s+/g, ' ');
     if (!term) return [];
-    const start = (Math.max(1, pageNo) - 1) * LIST_PAGE + 1;
+
+    const normalize = (value: string) =>
+      value
+        .normalize('NFD')
+        .replace(/[\\u0300-\\u036f]/g, '')
+        .toLocaleLowerCase()
+        .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+        .trim();
+    const query = normalize(term);
+    const tokens = query.split(/\\s+/).filter(Boolean);
+
+    // Search Blogger's full text first. Fetch a large first batch because
+    // filtering chapter posts into series can otherwise leave later pages
+    // unexpectedly empty.
     const entries = await this.fetchFeed(
       this.feedUrl(
-        `q=${encodeURIComponent(term)}&alt=json&max-results=${LIST_PAGE}` +
-          `&start-index=${start}&fields=${FEED_FIELDS}`,
+        `q=${encodeURIComponent(term)}&alt=json&max-results=150&start-index=1&fields=${FEED_FIELDS}`,
       ),
       true,
     );
-    return this.seriesItems(entries);
+    const remoteItems = this.seriesItems(entries);
+
+    // Build the complete source index as a fallback. This catches diacritics,
+    // alternate spellings, and titles whose Blogger labels differ from their
+    // visible post titles.
+    while (!catalogue.done) await this.extendCatalogue();
+
+    const combined = new Map<string, Plugin.NovelItem>();
+    for (const item of [...remoteItems, ...catalogue.items]) {
+      if (!item.path || combined.has(item.path)) continue;
+      combined.set(item.path, item);
+    }
+
+    const scored = [...combined.values()]
+      .map(item => {
+        const name = normalize(item.name);
+        const exact = name === query;
+        const prefix = name.startsWith(query);
+        const contains = name.includes(query);
+        const tokenMatches = tokens.filter(token => name.includes(token)).length;
+        const allTokens = tokenMatches === tokens.length;
+        const score = exact ? 100 : prefix ? 80 : contains ? 60 : allTokens ? 40 : 0;
+        return { item, score };
+      })
+      .filter(result => result.score > 0)
+      .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
+
+    const offset = (Math.max(1, pageNo) - 1) * LIST_PAGE;
+    return scored.slice(offset, offset + LIST_PAGE).map(result => result.item);
   }
 
   resolveUrl = (path: string, _isNovel?: boolean): string => {
