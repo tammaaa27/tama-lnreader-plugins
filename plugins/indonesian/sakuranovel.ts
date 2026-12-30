@@ -1,7 +1,8 @@
 import { CheerioAPI, load as parseHTML } from 'cheerio';
-import { fetchApi } from '@libs/fetch';
+import { fetchApi, fetchViaWebview } from '@libs/fetch';
 import { Plugin } from '@/types/plugin';
 import { Filters, FilterTypes } from '@libs/filterInputs';
+import {\n  assertNoChallenge,\n  checkResponse,\n  isPluginError,\n  PluginError,\n} from '@libs/pluginError';
 
 // The obfuscated wrapper is the source's current chapter container.
 const CHAPTER_CONTENT_SELECTORS = [
@@ -18,27 +19,72 @@ class SakuraNovel implements Plugin.PluginBase {
   site = 'https://sakuranovel.id/';
   version = '1.0.2';
 
+  private async fetchHtml(url: string, isSearch = false): Promise<string> {
+    try {
+      const response = await fetchApi(url);
+      checkResponse(response, { search: isSearch });
+      const html = await response.text();
+      assertNoChallenge(html, url, url);
+      return html;
+    } catch (error) {
+      const failure = error as { status?: number; code?: string };
+      const needsWebview =
+        failure.status === 403 ||
+        failure.status === 406 ||
+        failure.code === PluginError.Cloudflare ||
+        failure.code === PluginError.Captcha;
+
+      if (!needsWebview || isPluginError(error)) {
+        // PluginError challenge responses are retried in WebView below.
+        if (!needsWebview) throw error;
+      }
+
+      const result = await fetchViaWebview(url, {
+        waitForSelector: 'body, .bsx, .flexbox2-item, .listupd, .series-title',
+        timeoutMs: 45000,
+        settleMs: 2500,
+      });
+      if (!result?.html) throw error;
+      assertNoChallenge(result.html, url, url);
+      return result.html;
+    }
+  }
+
   parseNovels(loadedCheerio: CheerioAPI) {
     const novels: Plugin.NovelItem[] = [];
+    const seen = new Set<string>();
 
-    loadedCheerio('.flexbox2-item').each((i, el) => {
-      const novelName = loadedCheerio(el)
-        .find('.flexbox2-title span')
-        .first()
-        .text()
-        .trim();
-      const novelCover = loadedCheerio(el).find('img').attr('src');
-      const novelUrl = loadedCheerio(el)
-        .find('.flexbox2-content > a')
-        .attr('href');
+    const addNovel = (card: any) => {
+      const link = card.is('a') ? card : card.find('a[href*="/series/"]').first();
+      const novelUrl = link.attr('href') || card.find('a[href*="/series/"]').first().attr('href');
+      if (!novelUrl || !/\/series\//i.test(novelUrl)) return;
+      const path = novelUrl.replace(this.site, '');
+      if (seen.has(path)) return;
 
-      if (!novelUrl) return;
+      const image = card.find('img').first();
+      const novelName =
+        card.find('.flexbox2-title span, .tt, .title, .bsx .tt, h3, h4').first().text().trim() ||
+        link.attr('title') ||
+        link.text().trim();
+      const novelCover =
+        image.attr('data-src') || image.attr('data-lazy-src') ||
+        image.attr('src') || image.attr('data-original');
 
-      novels.push({
-        name: novelName || 'Untitled',
-        cover: novelCover,
-        path: novelUrl.replace(this.site, ''),
-      });
+      if (!novelName) return;
+      seen.add(path);
+      novels.push({ name: novelName, cover: novelCover, path });
+    };
+
+    // Support the old SakuraNovel card and the current WordPress series cards.
+    loadedCheerio(
+      '.flexbox2-item, .bsx, .bs, .listupd article, .listupd .utao, article:has(a[href*="/series/"])',
+    ).each((_, el) => addNovel(loadedCheerio(el)));
+
+    // Theme-independent fallback: find series links and inspect their nearest card.
+    loadedCheerio('a[href*="/series/"]').each((_, el) => {
+      const link = loadedCheerio(el);
+      const card = link.closest('.bsx, .bs, article, .flexbox2-item, .utao, .swiper-slide');
+      addNovel(card.length ? card : link);
     });
 
     return novels;
@@ -58,15 +104,13 @@ class SakuraNovel implements Plugin.PluginBase {
     if (filters.genre.value.length)
       link += filters.genre.value.map(i => `&genre[]=${i}`).join('');
 
-    const result = await fetchApi(link);
-    const body = await result.text();
+    const body = await this.fetchHtml(link);
     return this.parseNovels(parseHTML(body));
   }
 
   async parseNovel(novelPath: string): Promise<Plugin.SourceNovel> {
     const url = new URL(novelPath, this.site).href;
-    const result = await fetchApi(url);
-    const body = await result.text();
+    const body = await this.fetchHtml(url);
     const $ = parseHTML(body);
 
     $('.series-synops div').remove();
@@ -138,8 +182,7 @@ class SakuraNovel implements Plugin.PluginBase {
 
   async parseChapter(chapterPath: string): Promise<string> {
     const url = new URL(chapterPath, this.site).href;
-    const result = await fetchApi(url);
-    const body = await result.text();
+    const body = await this.fetchHtml(url);
     const $ = parseHTML(body);
 
     $('script, style, ins, noscript').remove();
@@ -189,9 +232,9 @@ class SakuraNovel implements Plugin.PluginBase {
     searchTerm: string,
     page: number,
   ): Promise<Plugin.NovelItem[]> {
-    const url = `${this.site}page/${page}/?s=${encodeURIComponent(searchTerm)}`;
-    const result = await fetchApi(url);
-    const body = await result.text();
+    const pagePath = page <= 1 ? '' : `page/${page}/`;
+    const url = `${this.site}${pagePath}?s=${encodeURIComponent(searchTerm)}`;
+    const body = await this.fetchHtml(url, true);
     return this.parseNovels(parseHTML(body));
   }
 
