@@ -105,40 +105,35 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.7';
+  version = '1.0.8';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
-      const response = await fetchApi(url, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-          Referer: SITE + '/',
-        },
-      });
-      checkResponse(response, { search });
+      // Use the same native request profile as the working Archive Novel extension.
+      const response = await fetchApi(url);
       const html = await response.text();
       assertNoChallenge(html, url, response.url);
+      checkResponse(response, { search });
       return html;
     } catch (error) {
-      const failure = error as { code?: string };
+      const failure = error as { code?: string; status?: number };
+      // The site may reject native requests with 400/406 while WebView can load it.
       if (
+        failure.status !== 400 &&
+        failure.status !== 406 &&
         failure.code !== PluginError.Captcha &&
         failure.code !== PluginError.Cloudflare
-      ) {
-        throw error;
-      }
+      ) throw error;
       const result = await fetchViaWebview(url, {
-        waitForSelector: 'body, .series-content, .entry-content, article',
+        waitForSelector: 'body, .series-content, .entry-content, #readerarea, .reader-content, article',
         timeoutMs: 45000,
-        settleMs: 2000,
+        settleMs: 2500,
       });
       if (!result?.html) throw error;
       assertNoChallenge(result.html, url, url);
       return result.html;
     }
   }
-
   private restSeriesItems(payload: string): Plugin.NovelItem[] {
     let records: any;
     try {
@@ -233,17 +228,18 @@ class LiteNovelPlugin implements Plugin.PluginBase {
       ? [SITE + '/', SITE + '/series/']
       : [`${SITE}/series/page/${page}/`, `${SITE}/page/${page}/`];
 
+    let lastError: unknown;
     for (const url of urls) {
       try {
         const items = this.seriesItems(await this.fetchHtml(url));
         if (items.length) return items.slice(0, PAGE_SIZE);
-      } catch {
-        // Try the next known archive route.
+      } catch (error) {
+        lastError = error;
       }
     }
+    if (lastError) throw lastError;
     return [];
   }
-
   async searchNovels(
     searchTerm: string,
     pageNo: number,
