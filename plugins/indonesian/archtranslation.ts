@@ -608,14 +608,14 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     const normalize = (value: string) =>
       value
         .normalize('NFD')
-        .replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLocaleLowerCase()
-        .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim();
     const query = normalize(searchTerm);
     if (!query) return [];
 
-    const tokens = query.split(/\\s+/).filter(Boolean);
+    const tokens = query.split(/\s+/).filter(Boolean);
     const novels = await this.getCatalog();
     const ranked = novels
       .map(novel => {
