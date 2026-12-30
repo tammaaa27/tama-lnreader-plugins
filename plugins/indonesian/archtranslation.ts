@@ -622,23 +622,24 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
         const title = normalize(novel.title);
         const author = normalize(novel.author || '');
         const synopsis = normalize(novel.synopsis || '');
-        const searchable = `${title} ${author} ${synopsis}`;
-        const exact = title === query;
-        const prefix = title.startsWith(query);
         const titleContains = title.includes(query);
-        const matchedTokens = tokens.filter(token => searchable.includes(token)).length;
-        const allTokens = matchedTokens === tokens.length;
-        const score = exact
+        const matchedTitleTokens = tokens.filter(token => title.includes(token)).length;
+        const matchedMetadataTokens = tokens.filter(
+          token => author.includes(token) || synopsis.includes(token),
+        ).length;
+        const allTitleTokens = matchedTitleTokens === tokens.length;
+        const allMetadataTokens = matchedTitleTokens + matchedMetadataTokens === tokens.length;
+        const score = title === query
           ? 100
-          : prefix
-            ? 80
+          : title.startsWith(query)
+            ? 85
             : titleContains
-              ? 70
-              : allTokens
-                ? tokens.every(token => title.includes(token))
-                  ? 60
-                  : 35
-                : 0;
+              ? 75
+              : allTitleTokens
+                ? 65
+                : allMetadataTokens
+                  ? 35
+                  : 0;
         return { novel, score };
       })
       .filter(result => result.score > 0)
