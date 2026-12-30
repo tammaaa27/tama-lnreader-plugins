@@ -112,7 +112,7 @@ class LiteNovelPlugin implements Plugin.PluginBase {
   name = 'LiteNovel';
   icon = 'litenovel.png';
   site = SITE + '/';
-  version = '1.0.8';
+  version = '1.0.9';
 
   private async fetchHtml(url: string, search = false): Promise<string> {
     try {
