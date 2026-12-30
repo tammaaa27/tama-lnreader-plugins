@@ -605,20 +605,53 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     pageNo: number,
   ): Promise<Plugin.NovelItem[]> {
     const page = Math.max(1, pageNo || 1);
-    const novels = await this.getCatalog();
-    const term = searchTerm.toLowerCase();
+    const normalize = (value: string) =>
+      value
+        .normalize('NFD')
+        .replace(/[\\u0300-\\u036f]/g, '')
+        .toLocaleLowerCase()
+        .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+        .trim();
+    const query = normalize(searchTerm);
+    if (!query) return [];
 
-    const list = novels.filter(
-      novel =>
-        novel.title.toLowerCase().includes(term) ||
-        (novel.synopsis || '').toLowerCase().includes(term) ||
-        (novel.author || '').toLowerCase().includes(term),
-    );
+    const tokens = query.split(/\\s+/).filter(Boolean);
+    const novels = await this.getCatalog();
+    const ranked = novels
+      .map(novel => {
+        const title = normalize(novel.title);
+        const author = normalize(novel.author || '');
+        const synopsis = normalize(novel.synopsis || '');
+        const searchable = `${title} ${author} ${synopsis}`;
+        const exact = title === query;
+        const prefix = title.startsWith(query);
+        const titleContains = title.includes(query);
+        const matchedTokens = tokens.filter(token => searchable.includes(token)).length;
+        const allTokens = matchedTokens === tokens.length;
+        const score = exact
+          ? 100
+          : prefix
+            ? 80
+            : titleContains
+              ? 70
+              : allTokens
+                ? tokens.every(token => title.includes(token))
+                  ? 60
+                  : 35
+                : 0;
+        return { novel, score };
+      })
+      .filter(result => result.score > 0)
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          a.novel.title.localeCompare(b.novel.title),
+      );
 
     const start = (page - 1) * PAGE_SIZE;
-    return list
+    return ranked
       .slice(start, start + PAGE_SIZE)
-      .map(novel => this.toItem(novel));
+      .map(({ novel }) => this.toItem(novel));
   }
 
   resolveUrl = (path: string): string => {
