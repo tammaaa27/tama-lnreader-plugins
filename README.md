@@ -65,9 +65,10 @@ The following Indonesian sources currently have standalone plugin implementation
 | Archives Novel | [archtranslation.com](https://archtranslation.com/) | [archtranslation.ts](plugins/indonesian/archtranslation.ts) |
 | Kaori Translation | [kaoritranslation.blogspot.com](https://kaoritranslation.blogspot.com/) | [kaoritranslation.ts](plugins/indonesian/kaoritranslation.ts) |
 | Rui D | [ruidrive.com](https://www.ruidrive.com/) | [ruidrive.ts](plugins/indonesian/ruidrive.ts) |
+| SakuraNovel | [sakuranovel.id](https://sakuranovel.id/) | [sakuranovel.ts](plugins/indonesian/sakuranovel.ts) |
 | Zero Kaito | [zerokaito.blogspot.com](https://zerokaito.blogspot.com/) | [zerokaito.ts](plugins/indonesian/zerokaito.ts) |
 
-**Total: 4 Indonesian extension source implementations.**
+**Total: 5 Indonesian extension source implementations.**
 
 This list reflects the plugin source files currently maintained on the `master` branch. A source being listed does not guarantee that its website is online or that every feature is currently working; website changes and access restrictions can affect availability. Check the repository manifest and GitHub Actions build before installing the latest published bundle.
 
