@@ -239,8 +239,8 @@ class CSNovelPlugin implements Plugin.PluginBase {
       .find('a[href*="drive.google.com/file/d/"]')
       .map((_: number, el: any) => $(el).attr('href') || '')
       .get()
-      .find((href: string) => /drive\\.google\\.com\\/file\\/d\\/([^/?#]+)/i.test(href));
-    const driveId = driveLink?.match(/drive\\.google\\.com\\/file\\/d\\/([^/?#]+)/i)?.[1];
+      .find((href: string) => /drive\.google\.com\/file\/d\/([^/?#]+)/i.test(href));
+    const driveId = driveLink?.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i)?.[1];
 
     // Remove the site's download/mirror list from the reader content; the
     // selected Google Drive file is rendered inline below instead.
