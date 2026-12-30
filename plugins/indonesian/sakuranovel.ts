@@ -126,13 +126,16 @@ class SakuraNovel implements Plugin.PluginBase {
 
     $('.series-synops div').remove();
 
+    const synopsis = $('.series-synops').text().trim().split(/\[Debug\]/i)[0].trim();
+
     const novel: Plugin.SourceNovel = {
       path: novelPath,
       name: $('.series-title h2').text().trim() || 'Untitled',
       cover: $('.series-thumb img').attr('src'),
       author: $(".series-infolist > li b:contains('Author') +").text().trim(),
       status: $('.status').text().trim(),
-      summary: $('.series-synops').text().trim(),
+      // Never expose internal debug output in the reader-facing description.
+      summary: synopsis || undefined,
       chapters: [],
     };
 
