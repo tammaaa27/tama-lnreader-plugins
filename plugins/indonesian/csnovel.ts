@@ -104,7 +104,7 @@ class CSNovelPlugin implements Plugin.PluginBase {
   name = 'CSNovel';
   icon = 'csnovel.png';
   site = SITE + '/';
-  version = '1.0.0';
+  version = '1.0.1';
 
   private async request(url: string, search = false): Promise<string> {
     let lastError: unknown;
