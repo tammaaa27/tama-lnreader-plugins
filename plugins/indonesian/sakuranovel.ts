@@ -2,7 +2,12 @@ import { CheerioAPI, load as parseHTML } from 'cheerio';
 import { fetchApi, fetchViaWebview } from '@libs/fetch';
 import { Plugin } from '@/types/plugin';
 import { Filters, FilterTypes } from '@libs/filterInputs';
-import {\n  assertNoChallenge,\n  checkResponse,\n  isPluginError,\n  PluginError,\n} from '@libs/pluginError';
+import {
+  assertNoChallenge,
+  checkResponse,
+  isPluginError,
+  PluginError,
+} from '@libs/pluginError';
 
 // The obfuscated wrapper is the source's current chapter container.
 const CHAPTER_CONTENT_SELECTORS = [
