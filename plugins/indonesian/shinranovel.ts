@@ -517,14 +517,31 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   }
 
   private async fetchFeed(url: string, isSearch = false): Promise<FeedEntry[]> {
-    const text = await this.fetchHtml(url, isSearch);
-    let json: FeedJson;
-    try {
-      json = JSON.parse(text) as FeedJson;
-    } catch {
-      throw createPluginError(PluginError.InvalidResponse, { url });
+    const parseFeed = async (feedUrl: string): Promise<FeedEntry[]> => {
+      const text = await this.fetchHtml(feedUrl, isSearch);
+      let json: FeedJson;
+      try {
+        json = JSON.parse(text) as FeedJson;
+      } catch {
+        throw createPluginError(PluginError.InvalidResponse, { url: feedUrl });
+      }
+      return json.feed?.entry || [];
+    };
+
+    const entries = await parseFeed(url);
+    // Blogger's partial-response projection can omit post content on some
+    // templates/accounts. The homepage catalogue needs content to identify
+    // series index posts, so retry the same feed without the fields filter
+    // before treating a valid feed response as an empty catalogue.
+    if (
+      url.includes('fields=') &&
+      (!entries.length || entries.some(entry => !entry.content?.$t))
+    ) {
+      const fallbackUrl = url.replace(/([?&])fields=[^&]*/, '').replace(/[?&]$/, '');
+      const fallbackEntries = await parseFeed(fallbackUrl);
+      if (fallbackEntries.length) return fallbackEntries;
     }
-    return json.feed?.entry || [];
+    return entries;
   }
 
   private feedUrl(params: string): string {
