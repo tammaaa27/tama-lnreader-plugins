@@ -498,7 +498,7 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'shinranovel.png';
   site = SITE;
-  version = '1.0.9';
+  version = '1.1.0';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
@@ -626,7 +626,32 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
       return;
     }
     catalogue.start += entries.length;
-    for (const entry of entries) {
+    for (const originalEntry of entries) {
+      let entry = originalEntry;
+      // Some Blogger feed responses omit post content even when the feed
+      // includes the content projection. Fetch only those candidate posts so
+      // the catalogue can still identify their synopsis/index article.
+      if (!entry.content?.$t && !CHAPTER_TITLE.test(collapse(entry.title.$t))) {
+        const path = entryPath(entry);
+        if (path) {
+          const html = await this.fetchHtml(this.resolveUrl(path)).catch(() => '');
+          if (html) {
+            const $ = parseHTML(html);
+            const body = $('.post-body.entry-content').first();
+            if (body.length) {
+              entry = {
+                ...entry,
+                content: { $t: body.html() || '' },
+                category: entry.category?.length
+                  ? entry.category
+                  : $('a[rel="tag"]').map((_, el) => ({
+                      term: collapse($(el).text()),
+                    }).get(),
+              };
+            }
+          }
+        }
+      }
       const label = catalogueEntryLabel(entry);
       if (!label) continue;
       const date = entry.published?.$t || '';
