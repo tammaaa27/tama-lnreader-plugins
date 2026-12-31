@@ -329,7 +329,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'kaoritranslation.png';
   site = SITE;
-  version = '1.1.12';
+  version = '1.1.13';
 
   // A cold connection to Blogger sometimes dies before the TLS handshake
   // finishes, which shows up as a raw fetch failure; one retry is enough.
@@ -719,10 +719,10 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
       const tail =
         `(?=(?:(?:${META_LABELS})\s*:)|Sinopsis|List Volume|` +
         'Daftar (?:Volume|Chapter|Isi)|Baca Juga|Related Posts|' +
-        'Volume\s*\\d+|Illustrasi|Ilustrasi|Chapter\s*\\d+|' +
+        'Volume\\s*\\d+|Illustrasi|Ilustrasi|Chapter\\s*\\d+|' +
         'Prolog|Epilog|Afterword|$)';
       const re = new RegExp(
-        `(?:${metaLabel})${optionalColon ? '\s*:?\s*' : '\s*:\s*'}([^]*?)${tail}`,
+        `(?:${metaLabel})${optionalColon ? '\\s*:?\\s*' : '\\s*:\\s*'}([^]*?)${tail}`,
         'i',
       );
       const m = plain.match(re);
