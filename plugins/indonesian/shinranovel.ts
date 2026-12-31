@@ -644,9 +644,10 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
                 content: { $t: body.html() || '' },
                 category: entry.category?.length
                   ? entry.category
-                  : $('a[rel="tag"]').map((_, el) => ({
-                      term: collapse($(el).text()),
-                    }).get(),
+                  : $('a[rel="tag"]')
+                      .map((_, el) => collapse($(el).text()))
+                      .get()
+                      .map(term => ({ term })),
               };
             }
           }
