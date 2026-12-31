@@ -292,11 +292,19 @@ const novelLabelForEntry = (entry: FeedEntry): string => {
 
   // Require a real match between the article's novel title and its series
   // label. Never fall back to the first arbitrary Blogger category.
+  // Shinra's Blogger template sometimes adds a volume marker to the
+  // series label, or stores the series label before the post title has been
+  // normalized. Prefer an exact/contained match, then use the first remaining
+  // non-generic label as the series label. Genre/status labels were filtered
+  // above, so this avoids silently dropping valid catalogue entries.
   return (
     candidates.find(term => {
-      const key = normalizedKey(term);
+      const key = normalizedKey(
+        term.replace(/^(?:\\[(?:free|vol(?:ume)?\\.?\\s*\\d*|jilid\\s*\\d*)\\]\\s*)+/i, '')
+          .replace(/^(?:vol(?:ume)?\\.?\\s*\\d+|jilid\\s*\\d+)\\s*[-:–—.]?\\s*/i, ''),
+      );
       return key === titleKey || titleKey.includes(key) || key.includes(titleKey);
-    }) || ''
+    }) || candidates[0] || ''
   );
 };
 
