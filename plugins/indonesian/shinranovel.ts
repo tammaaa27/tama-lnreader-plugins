@@ -240,7 +240,7 @@ class ShinraNovelPlugin implements Plugin.PluginBase {
   name = 'Shinra Novel';
   icon = 'shinranovel.png';
   site = SITE;
-  version = '1.2.0';
+  version = '1.2.1';
 
   private cursor = 1;
   private seen: Record<string, boolean> = {};
@@ -359,7 +359,7 @@ class ShinraNovelPlugin implements Plugin.PluginBase {
     const path = novelPath.split('?')[0];
     const url = this.resolveUrl(path);
     const $ = parseHTML(await this.fetchHtml(url));
-    const body = $('.post-body.entry-content').first();
+    const body = $('.post-body, .entry-content').first();
     const title = collapse(
       $('meta[property="og:title"]').attr('content') ||
         $('.post-title').first().text(),
@@ -406,21 +406,23 @@ class ShinraNovelPlugin implements Plugin.PluginBase {
     const added: Record<string, boolean> = {};
     pages.forEach(page => {
       const links = tocLinks(page.html, page.path);
-      // A post with no table of contents is itself the readable unit.
-      if (!links.length) {
-        push(page.path, page.title);
+      const fresh = links.filter(link => !known[link.path]);
+      const volume = volumeOf(page.title);
+      // Volumes often link to each other; that must not hide the post itself.
+      // Only an index post that just points at its volumes is left out.
+      if (!fresh.length) {
+        if (!links.length || volume) push(page.path, page.title);
         return;
       }
-      const volume = volumeOf(page.title);
-      links.forEach(link => {
-        if (known[link.path] || added[link.path]) return;
+      fresh.forEach(link => {
+        if (added[link.path]) return;
         added[link.path] = true;
         push(link.path, volume ? `Vol ${volume} - ${link.name}` : link.name);
       });
     });
-
+    // Never fail to open a novel just because no table of contents matched.
     if (!chapters.length) {
-      throw createPluginError(PluginError.EmptyContent, { url });
+      pages.forEach(page => push(page.path, page.title));
     }
 
     return {
@@ -436,7 +438,7 @@ class ShinraNovelPlugin implements Plugin.PluginBase {
     const url = this.resolveUrl(chapterPath);
     const body = await fetchChapterHtml(url, () => this.fetchHtml(url));
     const $ = parseHTML(body);
-    const content = $('.post-body.entry-content').first();
+    const content = $('.post-body, .entry-content').first();
     if (!content.length) {
       throw createPluginError(PluginError.ChapterNotFound, { url });
     }
