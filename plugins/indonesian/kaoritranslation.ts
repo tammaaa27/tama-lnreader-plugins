@@ -329,7 +329,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'kaoritranslation.png';
   site = SITE;
-  version = '1.1.11';
+  version = '1.1.12';
 
   // A cold connection to Blogger sometimes dies before the TLS handshake
   // finishes, which shows up as a raw fetch failure; one retry is enough.
@@ -531,6 +531,11 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
       failure = error;
       return [] as FeedEntry[];
     });
+    // Search results may contain the series' actual index post even when
+    // its label feed only exposes chapter posts. Cache those index URLs now:
+    // parseNovel runs immediately after the user taps the result and can use
+    // the exact post instead of trying to rediscover it from the label page.
+    if (entries.length) this.takeEntries(entries);
     const remote = this.seriesFromEntries(entries);
     let ranked = rankByTitle(remote.concat(this.listed().map(seriesItem)), term);
     // Reading the whole catalogue is slow: only when no title matched so far.
