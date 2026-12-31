@@ -329,7 +329,7 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'kaoritranslation.png';
   site = SITE;
-  version = '1.1.10';
+  version = '1.1.11';
 
   // A cold connection to Blogger sometimes dies before the TLS handshake
   // finishes, which shows up as a raw fetch failure; one retry is enough.
@@ -663,12 +663,37 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
     let entries: FeedEntry[] = [];
     let indexPath = known?.index || '';
 
-    if (!indexPath) {
-      entries = await this.labelPosts(label);
-      indexPath =
-        entryPath(
-          entries.find(entry => !isChapterTitle(entry.title.$t)) || entries[0],
-        ) || '';
+    if (!indexPath && label) {
+      // Blogger label feeds can intermittently return an empty/error response
+      // for encoded labels. Search the posts feed as a fallback and recover
+      // the index post from its category instead of failing the novel page.
+      try {
+        entries = await this.labelPosts(label);
+      } catch {
+        entries = [];
+      }
+      const indexEntry = entries.find(
+        entry => !isChapterTitle(entry.title.$t),
+      );
+      indexPath = entryPath(indexEntry || entries[0]) || '';
+
+      if (!indexPath) {
+        const fallback = await this.fetchFeedPage(
+          `${SITE}/feeds/posts/default?q=${encodeURIComponent(label)}` +
+            `&alt=json&max-results=150&fields=${FEED_FIELDS}`,
+        ).catch(() => [] as FeedEntry[]);
+        const matching = fallback.filter(entry =>
+          (entry.category || []).some(
+            category =>
+              collapse(category.term).toLowerCase() === label.toLowerCase(),
+          ),
+        );
+        entries = matching.length ? matching : fallback;
+        const fallbackIndex = entries.find(
+          entry => !isChapterTitle(entry.title.$t),
+        );
+        indexPath = entryPath(fallbackIndex || entries[0]) || '';
+      }
     }
 
     const body = indexPath
@@ -700,15 +725,19 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
     };
 
     let chapters = $ ? this.chaptersFromIndex($) : [];
-    if (!chapters.length) {
-      // The index post often links no chapter at all (they sit under a volume
-      // label), so the label feeds are the only complete source.
-      if (!entries.length) entries = await this.labelPosts(label);
+    if (!chapters.length && label) {
+      // Keep detail parsing resilient when the label feed is unavailable.
+      if (!entries.length) {
+        entries = await this.labelPosts(label).catch(() => [] as FeedEntry[]);
+      }
       chapters = this.chaptersFromEntries(entries, indexPath);
       if (!chapters.length) {
         const labels = await this.relatedLabels(label);
         for (const name of labels) {
-          entries.push(...(await this.labelPosts(name)));
+          const related = await this.labelPosts(name).catch(
+            () => [] as FeedEntry[],
+          );
+          entries.push(...related);
         }
         chapters = this.chaptersFromEntries(entries, indexPath);
       }
