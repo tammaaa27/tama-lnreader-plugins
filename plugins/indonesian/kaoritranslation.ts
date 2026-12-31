@@ -259,13 +259,77 @@ const seriesItem = (series: Series): Plugin.NovelItem => ({
   cover: series.cover,
 });
 
+// Global search ranking. Kept inline: plugins cannot share a local module.
+const searchKey = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]+/g, ' ')
+    .trim();
+
+// True when two words differ by at most one typo.
+const nearWord = (a: string, b: string) => {
+  if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return (
+    a.slice(i + 1) === b.slice(i + 1) ||
+    a.slice(i + 1) === b.slice(i) ||
+    a.slice(i) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] &&
+      a[i + 1] === b[i] &&
+      a.slice(i + 2) === b.slice(i + 2))
+  );
+};
+
+const searchScore = (title: string, term: string): number => {
+  const name = searchKey(title);
+  const query = searchKey(term);
+  if (!name || !query) return 0;
+  if (name === query) return 100;
+  if (name.indexOf(query) === 0) return 85;
+  if ((' ' + name).indexOf(' ' + query) >= 0) return 75;
+  const words = name.split(' ');
+  const tokens = query.split(' ');
+  const starts = (token: string) => words.some(w => w.indexOf(token) === 0);
+  if (tokens.every(starts)) return 65;
+  const joined = query.replace(/ /g, '');
+  if (joined.length >= 3 && name.replace(/ /g, '').indexOf(joined) >= 0)
+    return 55;
+  if (tokens.every(t => name.indexOf(t) >= 0)) return 45;
+  if (tokens.every(t => starts(t) || words.some(w => nearWord(t, w))))
+    return 35;
+  return 0;
+};
+
+const rankByTitle = (
+  items: Plugin.NovelItem[],
+  term: string,
+): Plugin.NovelItem[] => {
+  const seen: Record<string, boolean> = {};
+  return items
+    .filter(item => {
+      if (!item.path || seen[item.path]) return false;
+      seen[item.path] = true;
+      return true;
+    })
+    .map(item => ({ item, score: searchScore(item.name, term) }))
+    .filter(result => result.score > 0)
+    .sort(
+      (a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name),
+    )
+    .map(result => result.item);
+};
+
 class KaoriTranslationPlugin implements Plugin.PluginBase {
   id = 'kaoritranslation.blogspot.com';
   name = 'Kaori Translation';
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'kaoritranslation.png';
   site = SITE;
-  version = '1.1.9';
+  version = '1.1.10';
 
   // A cold connection to Blogger sometimes dies before the TLS handshake
   // finishes, which shows up as a raw fetch failure; one retry is enough.
@@ -455,45 +519,34 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
     searchTerm: string,
     pageNo: number,
   ): Promise<Plugin.NovelItem[]> {
-    const term = collapse(searchTerm);
+    const term = searchTerm.trim().replace(/\s+/g, ' ');
     if (!term) return [];
-    const tokens = deaccent(term.toLowerCase()).split(/\\s+/).filter(Boolean);
-    const offset = (Math.max(1, pageNo) - 1) * LIST_PAGE;
 
-    // Blogger search can match a synopsis or alternate title rather than the
-    // series label. Keep those results, but rank direct title matches first.
+    let failure: unknown;
     const entries = await this.fetchFeedPage(
       `${SITE}/feeds/posts/default?q=${encodeURIComponent(term)}` +
         `&alt=json&max-results=150&fields=${FEED_FIELDS}`,
       true,
-    ).catch(() => [] as FeedEntry[]);
-    const remoteItems = this.seriesFromEntries(entries);
-
-    // The q= index also provides a local fallback for accent-insensitive and
-    // partial-title searches that Blogger's literal query misses.
-    while (!catalogue.queryDone) await this.scanQuery();
-    const localItems = this.listed().map(seriesItem);
-
-    const combined = new Map<string, Plugin.NovelItem>();
-    for (const item of [...remoteItems, ...localItems]) {
-      if (!item.path || combined.has(item.path)) continue;
-      combined.set(item.path, item);
+    ).catch(error => {
+      failure = error;
+      return [] as FeedEntry[];
+    });
+    const remote = this.seriesFromEntries(entries);
+    let ranked = rankByTitle(remote.concat(this.listed().map(seriesItem)), term);
+    // Reading the whole catalogue is slow: only when no title matched so far.
+    if (!ranked.length) {
+      try {
+        await this.ensureCatalogue(Number.MAX_SAFE_INTEGER);
+      } catch (error) {
+        failure = error;
+      }
+      ranked = rankByTitle(remote.concat(this.listed().map(seriesItem)), term);
     }
+    // Report an unreachable site as an error, not as "no results".
+    if (!ranked.length && failure) throw failure;
 
-    const ranked = [...combined.values()]
-      .map(item => {
-        const name = deaccent(collapse(item.name).toLowerCase());
-        const query = deaccent(term.toLowerCase());
-        const exact = name === query;
-        const prefix = name.startsWith(query);
-        const contains = name.includes(query);
-        const allTokens = this.matches(item.name, tokens);
-        const score = exact ? 100 : prefix ? 80 : contains ? 60 : allTokens ? 40 : 0;
-        return { item, score };
-      })
-      .filter(result => result.score > 0)
-      .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
-    return ranked.slice(offset, offset + LIST_PAGE).map(result => result.item);
+    const offset = (Math.max(1, pageNo) - 1) * LIST_PAGE;
+    return ranked.slice(offset, offset + LIST_PAGE);
   }
 
   // Chapter posts sometimes live under a volume label while the index post
@@ -507,14 +560,14 @@ class KaoriTranslationPlugin implements Plugin.PluginBase {
       if (key.startsWith(base) || base.startsWith(key)) labels.add(name);
     };
     catalogue.order.forEach(related);
-    if (labels.size > 1) return [...labels];
+    if (labels.size > 1) return Array.from(labels);
 
     const entries = await this.fetchFeedPage(
       `${SITE}/feeds/posts/default?q=${encodeURIComponent(label)}` +
         `&alt=json&max-results=${LIST_PAGE}&fields=${FEED_FIELDS}`,
     ).catch(() => [] as FeedEntry[]);
     entries.forEach(entry => related(entryLabel(entry)));
-    return [...labels];
+    return Array.from(labels);
   }
 
   private async labelPosts(label: string): Promise<FeedEntry[]> {

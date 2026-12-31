@@ -405,7 +405,8 @@ const pickIndex = async (
       (a.published?.$t || '').localeCompare(b.published?.$t || ''),
     );
 
-  for (const [rank, entry] of candidates.entries()) {
+  for (let rank = 0; rank < candidates.length; rank++) {
+    const entry = candidates[rank];
     if (rank >= 10) break;
     const content = entry.content?.$t || '';
     if (!content) continue;
@@ -418,7 +419,8 @@ const pickIndex = async (
     };
   }
 
-  for (const [rank, entry] of candidates.entries()) {
+  for (let rank = 0; rank < candidates.length; rank++) {
+    const entry = candidates[rank];
     if (rank >= 3) break;
     const path = entryPath(entry);
     const body = await fetchPage(path).catch(() => '');
@@ -446,13 +448,77 @@ const catalogue = {
   done: false,
 };
 
+// Global search ranking. Kept inline: plugins cannot share a local module.
+const searchKey = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]+/g, ' ')
+    .trim();
+
+// True when two words differ by at most one typo.
+const nearWord = (a: string, b: string) => {
+  if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return (
+    a.slice(i + 1) === b.slice(i + 1) ||
+    a.slice(i + 1) === b.slice(i) ||
+    a.slice(i) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] &&
+      a[i + 1] === b[i] &&
+      a.slice(i + 2) === b.slice(i + 2))
+  );
+};
+
+const searchScore = (title: string, term: string): number => {
+  const name = searchKey(title);
+  const query = searchKey(term);
+  if (!name || !query) return 0;
+  if (name === query) return 100;
+  if (name.indexOf(query) === 0) return 85;
+  if ((' ' + name).indexOf(' ' + query) >= 0) return 75;
+  const words = name.split(' ');
+  const tokens = query.split(' ');
+  const starts = (token: string) => words.some(w => w.indexOf(token) === 0);
+  if (tokens.every(starts)) return 65;
+  const joined = query.replace(/ /g, '');
+  if (joined.length >= 3 && name.replace(/ /g, '').indexOf(joined) >= 0)
+    return 55;
+  if (tokens.every(t => name.indexOf(t) >= 0)) return 45;
+  if (tokens.every(t => starts(t) || words.some(w => nearWord(t, w))))
+    return 35;
+  return 0;
+};
+
+const rankByTitle = (
+  items: Plugin.NovelItem[],
+  term: string,
+): Plugin.NovelItem[] => {
+  const seen: Record<string, boolean> = {};
+  return items
+    .filter(item => {
+      if (!item.path || seen[item.path]) return false;
+      seen[item.path] = true;
+      return true;
+    })
+    .map(item => ({ item, score: searchScore(item.name, term) }))
+    .filter(result => result.score > 0)
+    .sort(
+      (a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name),
+    )
+    .map(result => result.item);
+};
+
 class ZeroKaitoPlugin implements Plugin.PluginBase {
   id = 'ruidrive.com';
   name = 'Rui D';
   // Query keeps the icon URL stable per artwork: the app caches bitmaps by URL.
   icon = 'ruidrive.png';
   site = SITE;
-  version = '1.0.4';
+  version = '1.0.5';
 
   private async fetchHtml(url: string, isSearch = false): Promise<string> {
     // A cold connection to Blogger sometimes dies before the TLS handshake
@@ -707,57 +773,35 @@ class ZeroKaitoPlugin implements Plugin.PluginBase {
     searchTerm: string,
     pageNo: number,
   ): Promise<Plugin.NovelItem[]> {
-    const term = searchTerm.trim().replace(/\\s+/g, ' ');
+    const term = searchTerm.trim().replace(/\s+/g, ' ');
     if (!term) return [];
 
-    const normalize = (value: string) =>
-      value
-        .normalize('NFD')
-        .replace(/[\\u0300-\\u036f]/g, '')
-        .toLocaleLowerCase()
-        .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
-        .trim();
-    const query = normalize(term);
-    const tokens = query.split(/\\s+/).filter(Boolean);
-
-    // Search Blogger's full text first. Fetch a large first batch because
-    // filtering chapter posts into series can otherwise leave later pages
-    // unexpectedly empty.
+    let failure: unknown;
     const entries = await this.fetchFeed(
       this.feedUrl(
-        `q=${encodeURIComponent(term)}&alt=json&max-results=150&start-index=1&fields=${FEED_FIELDS}`,
+        `q=${encodeURIComponent(term)}&alt=json&max-results=150&fields=${FEED_FIELDS}`,
       ),
       true,
-    ).catch(() => [] as FeedEntry[]);
-    const remoteItems = this.seriesItems(entries);
-
-    // Build the complete source index as a fallback. This catches diacritics,
-    // alternate spellings, and titles whose Blogger labels differ from their
-    // visible post titles.
-    while (!catalogue.done) await this.extendCatalogue();
-
-    const combined = new Map<string, Plugin.NovelItem>();
-    for (const item of [...remoteItems, ...catalogue.items]) {
-      if (!item.path || combined.has(item.path)) continue;
-      combined.set(item.path, item);
+    ).catch(error => {
+      failure = error;
+      return [] as FeedEntry[];
+    });
+    const remote = this.seriesItems(entries);
+    let ranked = rankByTitle(remote.concat(catalogue.items), term);
+    // Reading the whole catalogue is slow: only when no title matched so far.
+    if (!ranked.length) {
+      try {
+        while (!catalogue.done) await this.extendCatalogue();
+      } catch (error) {
+        failure = error;
+      }
+      ranked = rankByTitle(remote.concat(catalogue.items), term);
     }
-
-    const scored = [...combined.values()]
-      .map(item => {
-        const name = normalize(item.name);
-        const exact = name === query;
-        const prefix = name.startsWith(query);
-        const contains = name.includes(query);
-        const tokenMatches = tokens.filter(token => name.includes(token)).length;
-        const allTokens = tokenMatches === tokens.length;
-        const score = exact ? 100 : prefix ? 80 : contains ? 60 : allTokens ? 40 : 0;
-        return { item, score };
-      })
-      .filter(result => result.score > 0)
-      .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
+    // Report an unreachable site as an error, not as "no results".
+    if (!ranked.length && failure) throw failure;
 
     const offset = (Math.max(1, pageNo) - 1) * LIST_PAGE;
-    return scored.slice(offset, offset + LIST_PAGE).map(result => result.item);
+    return ranked.slice(offset, offset + LIST_PAGE);
   }
 
   resolveUrl = (path: string, _isNovel?: boolean): string => {

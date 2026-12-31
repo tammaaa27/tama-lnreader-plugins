@@ -235,12 +235,76 @@ const readMeta = (html: string) => {
   };
 };
 
+// Global search ranking. Kept inline: plugins cannot share a local module.
+const searchKey = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]+/g, ' ')
+    .trim();
+
+// True when two words differ by at most one typo.
+const nearWord = (a: string, b: string) => {
+  if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return (
+    a.slice(i + 1) === b.slice(i + 1) ||
+    a.slice(i + 1) === b.slice(i) ||
+    a.slice(i) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] &&
+      a[i + 1] === b[i] &&
+      a.slice(i + 2) === b.slice(i + 2))
+  );
+};
+
+const searchScore = (title: string, term: string): number => {
+  const name = searchKey(title);
+  const query = searchKey(term);
+  if (!name || !query) return 0;
+  if (name === query) return 100;
+  if (name.indexOf(query) === 0) return 85;
+  if ((' ' + name).indexOf(' ' + query) >= 0) return 75;
+  const words = name.split(' ');
+  const tokens = query.split(' ');
+  const starts = (token: string) => words.some(w => w.indexOf(token) === 0);
+  if (tokens.every(starts)) return 65;
+  const joined = query.replace(/ /g, '');
+  if (joined.length >= 3 && name.replace(/ /g, '').indexOf(joined) >= 0)
+    return 55;
+  if (tokens.every(t => name.indexOf(t) >= 0)) return 45;
+  if (tokens.every(t => starts(t) || words.some(w => nearWord(t, w))))
+    return 35;
+  return 0;
+};
+
+const rankByTitle = (
+  items: Plugin.NovelItem[],
+  term: string,
+): Plugin.NovelItem[] => {
+  const seen: Record<string, boolean> = {};
+  return items
+    .filter(item => {
+      if (!item.path || seen[item.path]) return false;
+      seen[item.path] = true;
+      return true;
+    })
+    .map(item => ({ item, score: searchScore(item.name, term) }))
+    .filter(result => result.score > 0)
+    .sort(
+      (a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name),
+    )
+    .map(result => result.item);
+};
+
 class ShinraNovelPlugin implements Plugin.PluginBase {
   id = 'shinranovel.blogspot.com';
   name = 'Shinra Novel';
   icon = 'shinranovel.png';
   site = SITE;
-  version = '1.2.1';
+  version = '1.3.0';
 
   private cursor = 1;
   private seen: Record<string, boolean> = {};
@@ -345,14 +409,40 @@ class ShinraNovelPlugin implements Plugin.PluginBase {
     searchTerm: string,
     pageNo: number,
   ): Promise<Plugin.NovelItem[]> {
-    const term = searchTerm.trim();
+    const term = searchTerm.trim().replace(/\s+/g, ' ');
     if (!term) return [];
-    const start = (Math.max(1, pageNo) - 1) * FEED_SIZE + 1;
-    const posts = await this.feed(
-      `q=${encodeURIComponent(term)}&max-results=${FEED_SIZE}&start-index=${start}`,
+    const items = (posts: Post[]) => toItems(posts).map(result => result.item);
+
+    let failure: unknown;
+    const found = await this.feed(
+      `q=${encodeURIComponent(term)}&max-results=150`,
       true,
-    );
-    return toItems(posts).map(result => result.item);
+    ).catch(error => {
+      failure = error;
+      return [] as Post[];
+    });
+    let ranked = rankByTitle(items(found), term);
+    // Blogger misses typos and partial words, so check the posts ourselves.
+    if (!ranked.length) {
+      let posts: Post[] = [];
+      try {
+        for (let start = 1, i = 0; i < 6; i++) {
+          const batch = await this.feed(
+            `max-results=150&start-index=${start}`,
+          );
+          if (!batch.length) break;
+          posts = posts.concat(batch);
+          start += batch.length;
+        }
+      } catch (error) {
+        failure = error;
+      }
+      ranked = rankByTitle(items(posts), term);
+    }
+    if (!ranked.length && failure) throw failure;
+
+    const offset = (Math.max(1, pageNo) - 1) * FEED_SIZE;
+    return ranked.slice(offset, offset + FEED_SIZE);
   }
 
   async parseNovel(novelPath: string): Promise<Plugin.SourceNovel> {

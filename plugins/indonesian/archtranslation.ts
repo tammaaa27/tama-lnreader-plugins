@@ -260,12 +260,76 @@ const volumesFromPage = (html: string, slug: string): ApiVolume[] => {
   return chapters.length ? [{ chapters }] : [];
 };
 
+// Global search ranking. Kept inline: plugins cannot share a local module.
+const searchKey = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]+/g, ' ')
+    .trim();
+
+// True when two words differ by at most one typo.
+const nearWord = (a: string, b: string) => {
+  if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return (
+    a.slice(i + 1) === b.slice(i + 1) ||
+    a.slice(i + 1) === b.slice(i) ||
+    a.slice(i) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] &&
+      a[i + 1] === b[i] &&
+      a.slice(i + 2) === b.slice(i + 2))
+  );
+};
+
+const searchScore = (title: string, term: string): number => {
+  const name = searchKey(title);
+  const query = searchKey(term);
+  if (!name || !query) return 0;
+  if (name === query) return 100;
+  if (name.indexOf(query) === 0) return 85;
+  if ((' ' + name).indexOf(' ' + query) >= 0) return 75;
+  const words = name.split(' ');
+  const tokens = query.split(' ');
+  const starts = (token: string) => words.some(w => w.indexOf(token) === 0);
+  if (tokens.every(starts)) return 65;
+  const joined = query.replace(/ /g, '');
+  if (joined.length >= 3 && name.replace(/ /g, '').indexOf(joined) >= 0)
+    return 55;
+  if (tokens.every(t => name.indexOf(t) >= 0)) return 45;
+  if (tokens.every(t => starts(t) || words.some(w => nearWord(t, w))))
+    return 35;
+  return 0;
+};
+
+const rankByTitle = (
+  items: Plugin.NovelItem[],
+  term: string,
+): Plugin.NovelItem[] => {
+  const seen: Record<string, boolean> = {};
+  return items
+    .filter(item => {
+      if (!item.path || seen[item.path]) return false;
+      seen[item.path] = true;
+      return true;
+    })
+    .map(item => ({ item, score: searchScore(item.name, term) }))
+    .filter(result => result.score > 0)
+    .sort(
+      (a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name),
+    )
+    .map(result => result.item);
+};
+
 class ArchivesNovelPlugin implements Plugin.PluginBase {
   id = 'archtranslation';
   name = 'Archives Novel';
   icon = 'archtranslation.png';
   site = `${SITE}/`;
-  version = '1.1.4';
+  version = '1.1.5';
 
   private catalogCache?: Promise<ApiNovel[]>;
 
@@ -619,27 +683,14 @@ class ArchivesNovelPlugin implements Plugin.PluginBase {
     const novels = await this.getCatalog();
     const ranked = novels
       .map(novel => {
-        const title = normalize(novel.title);
         const author = normalize(novel.author || '');
         const synopsis = normalize(novel.synopsis || '');
-        const titleContains = title.includes(query);
-        const matchedTitleTokens = tokens.filter(token => title.includes(token)).length;
         const matchedMetadataTokens = tokens.filter(
           token => author.includes(token) || synopsis.includes(token),
         ).length;
-        const allTitleTokens = matchedTitleTokens === tokens.length;
-        const allMetadataTokens = matchedTitleTokens + matchedMetadataTokens === tokens.length;
-        const score = title === query
-          ? 100
-          : title.startsWith(query)
-            ? 85
-            : titleContains
-              ? 75
-              : allTitleTokens
-                ? 65
-                : allMetadataTokens
-                  ? 35
-                  : 0;
+        const score =
+          searchScore(novel.title, searchTerm) ||
+          (matchedMetadataTokens === tokens.length ? 20 : 0);
         return { novel, score };
       })
       .filter(result => result.score > 0)
