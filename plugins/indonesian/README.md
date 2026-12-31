@@ -10,9 +10,10 @@ This directory contains the standalone Indonesian LNReader source plugins mainta
 | Kaori Translation | https://kaoritranslation.blogspot.com/ | [kaoritranslation.ts](kaoritranslation.ts) |
 | LiteNovel | https://litenovel.id/ | [litenovel.ts](litenovel.ts) |
 | Rui D | https://www.ruidrive.com/ | [ruidrive.ts](ruidrive.ts) |
+| Shinra Novel | https://shinranovel.blogspot.com/ | [shinranovel.ts](shinranovel.ts) |
 | Zero Kaito | https://zerokaito.blogspot.com/ | [zerokaito.ts](zerokaito.ts) |
 
-**Total: 5 Indonesian extensions.**
+**Total: 6 Indonesian extensions.**
 
 ## Supported source features
 
